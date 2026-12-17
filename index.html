@@ -5,6 +5,14 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>VitrineZéro · PME et artisans sans site web</title>
 <meta name="description" content="Repérez en quelques secondes les PME, commerces et artisans d'une ville qui n'ont pas encore de site web.">
+<link rel="manifest" href="manifest.webmanifest">
+<meta name="theme-color" content="#0f6b57">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="VitrineZéro">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<link rel="icon" type="image/png" sizes="32x32" href="icons/favicon-32.png">
 <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
 <style>
 :root{
@@ -133,6 +141,7 @@ footer p{margin:0 0 6px;max-width:900px}
       <div class="logo-mark"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg></div>
       <div>Vitrine<em>Zéro</em></div>
     </div>
+    <button class="btn ghost hidden" id="install" style="margin-left:auto;margin-right:10px">Installer l'application</button>
     <nav class="tabs">
       <button id="tabScan" class="on">Recherche</button>
       <button id="tabMine">Mes prospects <span class="count" id="mineCount">0</span></button>
@@ -943,6 +952,17 @@ $('gBulk').onclick = enrichAll;
 $('gSet').onclick = openG;
 $('gSave').onclick = () => { const v = $('gkeyIn').value.trim(); try { v ? localStorage.setItem(GKEY, v) : localStorage.removeItem(GKEY); } catch {} $('gdlg').close(); $('prog').classList.remove('err'); $('prog').textContent = v ? 'Clé Google enregistrée dans ce navigateur.' : ''; };
 $('gDel').onclick = () => { try { localStorage.removeItem(GKEY); } catch {} $('gkeyIn').value = ''; $('gdlg').close(); $('prog').textContent = 'Clé Google supprimée.'; };
+/* ---------- Application installable ---------- */
+if ('serviceWorker' in navigator && /^https?:$/.test(location.protocol)) navigator.serviceWorker.register('sw.js').catch(() => {});
+let installEvt = null;
+const standalone = matchMedia('(display-mode: standalone)').matches || navigator.standalone;
+window.addEventListener('beforeinstallprompt', e => { e.preventDefault(); installEvt = e; $('install').classList.remove('hidden'); });
+window.addEventListener('appinstalled', () => { installEvt = null; $('install').classList.add('hidden'); });
+if (!standalone && /iphone|ipad|ipod/i.test(navigator.userAgent)) $('install').classList.remove('hidden');
+$('install').onclick = async () => {
+  if (installEvt){ installEvt.prompt(); await installEvt.userChoice.catch(() => {}); installEvt = null; $('install').classList.add('hidden'); }
+  else alert('Pour installer VitrineZéro sur iPhone ou iPad : touchez le bouton Partager de Safari, puis « Sur l\'écran d\'accueil ».');
+};
 updateMineCount();
 })();
 </script>
