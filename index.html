@@ -1,0 +1,950 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>VitrineZéro · PME et artisans sans site web</title>
+<meta name="description" content="Repérez en quelques secondes les PME, commerces et artisans d'une ville qui n'ont pas encore de site web.">
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+<style>
+:root{
+  --ink:#14213d; --ink2:#465069; --muted:#7a8399; --line:#e3e6ee; --bg:#f6f4ef; --card:#fff;
+  --brand:#0f6b57; --brand-d:#0a4f40; --brand-l:#e2f3ee; --accent:#e8833a; --accent-l:#fdeede;
+  --red:#c8452f; --blue:#2f6fc8; --radius:14px; --shadow:0 1px 2px rgba(20,33,61,.06),0 8px 24px rgba(20,33,61,.06);
+}
+*{box-sizing:border-box}
+html,body{margin:0}
+body{font:15px/1.5 -apple-system,BlinkMacSystemFont,"Segoe UI",Inter,Roboto,Helvetica,Arial,sans-serif;color:var(--ink);background:var(--bg)}
+button,input,select,textarea{font:inherit;color:inherit}
+a{color:var(--brand)}
+.wrap{max-width:1280px;margin:0 auto;padding:0 20px}
+
+header.top{display:flex;align-items:center;justify-content:space-between;padding:18px 0}
+.logo{display:flex;align-items:center;gap:10px;font-weight:800;font-size:19px;letter-spacing:-.02em}
+.logo-mark{width:34px;height:34px;border-radius:10px;background:var(--brand);display:grid;place-items:center;color:#fff}
+.logo em{font-style:normal;color:var(--brand)}
+.tabs{display:flex;gap:6px;background:#eae7df;padding:4px;border-radius:999px}
+.tabs button{border:0;background:transparent;padding:7px 14px;border-radius:999px;cursor:pointer;font-weight:600;color:var(--ink2)}
+.tabs button.on{background:#fff;color:var(--ink);box-shadow:0 1px 3px rgba(0,0,0,.1)}
+.tabs .count{font-size:12px;background:var(--brand-l);color:var(--brand-d);border-radius:999px;padding:1px 7px;margin-left:4px}
+
+.hero{padding:26px 0 22px}
+.hero h1{font-size:clamp(28px,4.4vw,46px);line-height:1.08;letter-spacing:-.03em;margin:0 0 10px;max-width:820px}
+.hero h1 span{color:var(--brand)}
+.hero p{margin:0 0 20px;color:var(--ink2);font-size:17px;max-width:680px}
+.search{display:flex;gap:10px;flex-wrap:wrap;background:var(--card);padding:10px;border-radius:18px;box-shadow:var(--shadow);border:1px solid var(--line);max-width:1040px}
+.search input[type=text]{flex:1 1 240px;border:0;outline:0;padding:12px 14px;font-size:17px;background:transparent;min-width:0}
+.search select{border:1px solid var(--line);border-radius:12px;padding:0 12px;background:#fff;height:48px;max-width:230px}
+.btn{border:0;border-radius:12px;background:var(--brand);color:#fff;font-weight:700;padding:0 22px;height:48px;cursor:pointer;display:inline-flex;align-items:center;gap:8px}
+.btn:hover{background:var(--brand-d)}
+.btn:disabled{opacity:.6;cursor:wait}
+.btn.ghost{background:#fff;color:var(--ink);border:1px solid var(--line);height:38px;padding:0 14px;font-weight:600}
+.btn.ghost:hover{background:#f3f1ec}
+.chips{display:flex;gap:6px;flex-wrap:wrap;margin-top:10px}
+.chip{border:1px solid var(--line);background:#fff;border-radius:999px;padding:5px 12px;cursor:pointer;font-size:13px}
+.chip:hover,.chip.on{border-color:var(--brand);color:var(--brand-d);background:var(--brand-l)}
+.status-line{margin-top:12px;min-height:22px;color:var(--ink2);font-size:14px}
+.status-line.err{color:var(--red)}
+.spin{display:inline-block;width:14px;height:14px;border:2px solid currentColor;border-right-color:transparent;border-radius:50%;animation:sp .7s linear infinite;vertical-align:-2px;margin-right:6px}
+@keyframes sp{to{transform:rotate(360deg)}}
+
+.stats{display:grid;grid-template-columns:repeat(4,1fr);gap:12px;margin:8px 0 18px}
+.stat{background:var(--card);border:1px solid var(--line);border-radius:var(--radius);padding:14px 16px}
+.stat b{display:block;font-size:28px;letter-spacing:-.02em;line-height:1.1}
+.stat span{color:var(--muted);font-size:13px}
+.stat.hl{background:var(--brand);border-color:var(--brand);color:#fff}
+.stat.hl span{color:#cfe9e1}
+
+.main{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:18px;align-items:start;padding-bottom:40px}
+.panel{background:var(--card);border:1px solid var(--line);border-radius:var(--radius);box-shadow:var(--shadow)}
+.filters{padding:12px;border-bottom:1px solid var(--line);display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.filters input[type=search],.filters select{border:1px solid var(--line);border-radius:10px;padding:8px 10px;background:#fff;height:38px}
+.filters input[type=search]{flex:1 1 150px;min-width:0}
+.filters label.ck{display:flex;align-items:center;gap:6px;font-size:13px;color:var(--ink2);white-space:nowrap}
+.listhead{display:flex;justify-content:space-between;align-items:center;padding:10px 14px;font-size:13px;color:var(--muted);border-bottom:1px solid var(--line)}
+.list{max-height:calc(100vh - 150px);min-height:300px;overflow:auto}
+.card{padding:14px;border-bottom:1px solid var(--line);cursor:pointer}
+.card:hover{background:#fbfaf7}
+.card.sel{background:var(--brand-l)}
+.card h3{margin:0;font-size:16px;letter-spacing:-.01em}
+.row1{display:flex;justify-content:space-between;gap:10px;align-items:flex-start}
+.badges{display:flex;gap:5px;flex-wrap:wrap;margin:6px 0}
+.badge{font-size:11.5px;font-weight:600;border-radius:999px;padding:2px 9px;background:#eef0f5;color:var(--ink2)}
+.badge.none{background:var(--accent-l);color:#a2500f}
+.badge.social{background:#e6eefb;color:#1f4f96}
+.badge.unknown{background:#efe9fb;color:#5b3fb0}
+.badge.site{background:#e9ebf0;color:#59617a}
+.badge.gok{background:var(--brand-l);color:var(--brand-d)}
+.badge.closed{background:#fbe6e2;color:#a23324}
+.actions button{font-size:13px;border:1px solid #c9dcf7;border-radius:8px;padding:0 9px;background:#eef4fe;color:#1f4f96;height:32px;cursor:pointer;font-weight:600}
+.actions button:disabled{opacity:.6;cursor:wait}
+.headbtns{display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end}
+dialog{border:0;border-radius:16px;padding:0;max-width:520px;width:calc(100% - 32px);box-shadow:0 20px 60px rgba(20,33,61,.3);color:var(--ink)}
+dialog::backdrop{background:rgba(20,33,61,.45)}
+.dlg{padding:22px}
+.dlg h2{margin:0 0 6px;font-size:20px}
+.dlg p,.dlg li{font-size:14px;color:var(--ink2)}
+.dlg ol{padding-left:20px;margin:8px 0 14px}
+.dlg input{width:100%;border:1px solid var(--line);border-radius:10px;padding:10px 12px;margin:4px 0 6px}
+.dlg .row{display:flex;gap:8px;justify-content:flex-end;margin-top:14px;flex-wrap:wrap}
+.dlg .btn{height:40px}
+a.badge.domyes{background:#eef0f5;color:var(--ink2);text-decoration:none}
+a.badge.domyes:hover{text-decoration:underline}
+.meta{font-size:13.5px;color:var(--ink2);display:grid;gap:2px}
+.meta a{text-decoration:none}
+.meta a:hover{text-decoration:underline}
+.actions{display:flex;gap:6px;flex-wrap:wrap;margin-top:9px;align-items:center}
+.actions a,.actions select,.actions input{font-size:13px;border:1px solid var(--line);border-radius:8px;padding:5px 9px;background:#fff;text-decoration:none;color:var(--ink);height:32px}
+.actions input{flex:1 1 140px;min-width:0}
+.actions select[data-s="contacte"]{background:#fff6dc;border-color:#ecd48a}
+.actions select[data-s="interesse"]{background:#e6eefb;border-color:#a9c3ec}
+.actions select[data-s="signe"]{background:var(--brand-l);border-color:#8fcbb9}
+.actions select[data-s="refus"]{background:#fbe6e2;border-color:#e6aca2}
+.empty{padding:50px 24px;text-align:center;color:var(--muted)}
+.empty b{display:block;color:var(--ink);font-size:17px;margin-bottom:4px}
+.more{display:block;width:calc(100% - 28px);margin:14px}
+.mapbox{position:sticky;top:14px;overflow:hidden}
+#map{height:calc(100vh - 60px);min-height:420px;border-radius:var(--radius)}
+.legend{position:absolute;z-index:500;left:10px;bottom:22px;background:#fff;border-radius:10px;padding:8px 10px;font-size:12px;box-shadow:var(--shadow);display:grid;gap:3px}
+.legend i{display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:6px}
+.how{display:grid;grid-template-columns:repeat(3,1fr);gap:14px;margin:6px 0 30px}
+.how div{background:var(--card);border:1px solid var(--line);border-radius:var(--radius);padding:18px}
+.how b{display:block;margin-bottom:4px}
+.how .n{width:28px;height:28px;border-radius:8px;background:var(--brand-l);color:var(--brand-d);display:grid;place-items:center;font-weight:800;margin-bottom:10px}
+.how p{margin:0;color:var(--ink2);font-size:14px}
+footer{border-top:1px solid var(--line);padding:22px 0 40px;color:var(--muted);font-size:13px}
+footer p{margin:0 0 6px;max-width:900px}
+.hidden{display:none!important}
+@media (max-width:900px){
+  .main{grid-template-columns:1fr}
+  .mapbox{position:relative;top:0;order:-1}
+  #map{height:44vh;min-height:300px}
+  .list{max-height:none}
+  .stats{grid-template-columns:repeat(2,1fr)}
+  .how{grid-template-columns:1fr}
+  .tabs button{padding:7px 10px;font-size:13px}
+}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header class="top">
+    <div class="logo">
+      <div class="logo-mark"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg></div>
+      <div>Vitrine<em>Zéro</em></div>
+    </div>
+    <nav class="tabs">
+      <button id="tabScan" class="on">Recherche</button>
+      <button id="tabMine">Mes prospects <span class="count" id="mineCount">0</span></button>
+    </nav>
+  </header>
+
+  <section class="hero" id="hero">
+    <h1>Trouvez les PME et artisans <span>sans site web</span> près de chez vous.</h1>
+    <p>Saisissez une ville et un métier : la carte affiche les commerces sans site internet référencé, complétés par les entreprises du registre officiel SIRENE. Qualifiez-les, suivez vos contacts, exportez la liste.</p>
+    <form class="search" id="form">
+      <input type="text" id="city" placeholder="Ville ou code postal — ex. Bondy, 93140, Lyon 7e…" autocomplete="off" required>
+      <select id="zone" title="Zone de recherche">
+        <option value="area">Limites de la commune</option>
+        <option value="2000">Rayon 2 km</option>
+        <option value="5000">Rayon 5 km</option>
+        <option value="10000">Rayon 10 km</option>
+      </select>
+      <select id="trade" title="Métier recherché dans le registre officiel SIRENE"></select>
+      <button class="btn" id="go" type="submit">Scanner</button>
+    </form>
+    <div class="chips" id="places"></div>
+    <div class="status-line" id="status"></div>
+  </section>
+
+  <div class="status-line" id="prog" style="margin:0 0 12px;min-height:0"></div>
+
+  <section class="how" id="how">
+    <div><span class="n">1</span><b>Scannez une ville</b><p>Commerces, restaurants, salons et garages de la carte, plus tous les artisans du métier choisi inscrits au registre SIRENE.</p></div>
+    <div><span class="n">2</span><b>Repérez les absents du web</b><p>Chaque fiche indique « aucun site détecté », « réseaux sociaux seulement » et, pour chaque entreprise, si un nom de domaine existe à son nom.</p></div>
+    <div><span class="n">3</span><b>Suivez votre prospection</b><p>Statut, note, vérification Google en un clic et export CSV pour votre tableur ou votre CRM.</p></div>
+  </section>
+
+  <section id="results" class="hidden">
+    <div class="stats" id="stats"></div>
+    <div class="main">
+      <div class="panel">
+        <div class="filters">
+          <input type="search" id="q" placeholder="Filtrer par nom, rue…">
+          <select id="fCat"></select>
+          <select id="fSite">
+            <option value="">Toute présence web</option>
+            <option value="none">Aucun site détecté</option>
+            <option value="social">Réseaux sociaux seulement</option>
+            <option value="unknown">Registre SIRENE</option>
+            <option value="nodom">Aucun domaine à son nom</option>
+            <option value="dom">Domaine possible, à vérifier</option>
+            <option value="gnone">Sans site, confirmé par Google</option>
+            <option value="site">A déjà un site (Google)</option>
+            <option value="gmiss">Introuvable sur Google</option>
+          </select>
+          <select id="fStatus">
+            <option value="">Tous les statuts</option>
+            <option value="todo">À contacter</option>
+            <option value="contacte">Contacté</option>
+            <option value="interesse">Intéressé</option>
+            <option value="signe">Signé</option>
+            <option value="refus">Refus</option>
+          </select>
+          <label class="ck"><input type="checkbox" id="fPhone"> Avec téléphone</label>
+          <label class="ck" id="chainWrap"><input type="checkbox" id="fChain" checked> Sans les enseignes</label>
+        </div>
+        <div class="listhead"><span id="listCount"></span><span class="headbtns"><button class="btn ghost" id="gBulk" title="Téléphone, site réel et avis via Google Places">Enrichir via Google</button><button class="btn ghost" id="gSet" title="Clé Google Places">Clé Google</button><button class="btn ghost" id="csv">Exporter en CSV</button></span></div>
+        <div class="list" id="list"></div>
+      </div>
+      <div class="panel mapbox">
+        <div id="map"></div>
+        <div class="legend">
+          <span><i style="background:#e8833a"></i>Aucun site détecté</span>
+          <span><i style="background:#2f6fc8"></i>Réseaux sociaux seulement</span>
+          <span><i style="background:#7a5bd1"></i>Registre SIRENE</span>
+          <span><i style="background:#0f6b57"></i>Suivi (contacté, signé…)</span>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <dialog id="gdlg"><form method="dialog" class="dlg">
+    <h2>Enrichissement Google Places</h2>
+    <p>Avec votre clé Google, chaque fiche peut recevoir son téléphone, son site web réel, sa note et son lien Google Maps.</p>
+    <ol>
+      <li>Dans Google Cloud Console, créez un projet et activez la facturation.</li>
+      <li>Activez « Places API (New) », puis créez une clé API.</li>
+      <li>Restreignez la clé à « Places API (New) » et à l'adresse de ce site (référents HTTP).</li>
+    </ol>
+    <label for="gkeyIn"><b>Votre clé API</b></label>
+    <input id="gkeyIn" type="password" autocomplete="off" spellcheck="false" placeholder="Collez votre clé ici">
+    <p id="gInfo"></p>
+    <p>La clé reste enregistrée uniquement dans ce navigateur et n'est envoyée qu'à Google. Chaque entreprise enrichie compte pour une requête « Text Search » facturée par Google au-delà de son quota gratuit mensuel (ordre de grandeur : 0,035 $ la requête, à vérifier sur la grille tarifaire Google). Une entreprise déjà enrichie n'est jamais redemandée.</p>
+    <div class="row">
+      <button class="btn ghost" type="button" id="gDel">Supprimer la clé</button>
+      <button class="btn ghost" value="cancel">Fermer</button>
+      <button class="btn" type="button" id="gSave">Enregistrer</button>
+    </div>
+  </form></dialog>
+
+  <footer>
+    <p><b>À vérifier avant de contacter.</b> La mention « aucun site détecté » est indicative : elle signifie qu'aucun site n'est renseigné dans OpenStreetMap, pas que l'entreprise n'en possède pas. Utilisez le bouton « Vérifier sur Google » de chaque fiche.</p>
+    <p>Données © contributeurs <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a> (licence ODbL), interrogées via Nominatim et Overpass, et registre SIRENE (Insee, licence ouverte) via l'API Recherche d'entreprises. Le registre ne dit pas si une entreprise a un site : l'outil cherche donc un nom de domaine .fr ou .com à son nom. « Domaine possible » peut appartenir à un homonyme, ouvrez-le pour vérifier. Les entreprises opposées à la prospection commerciale ou non diffusibles sont écartées. Enrichissement facultatif par Google Places avec votre propre clé. Votre suivi (statuts, notes) reste enregistré uniquement dans ce navigateur.</p>
+    <p>Prospection : contactez les entreprises une par une, de façon personnalisée, et respectez toute demande de ne plus être sollicité (RGPD, règles de démarchage).</p>
+  </footer>
+</div>
+
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script>
+(() => {
+'use strict';
+const $ = id => document.getElementById(id);
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+
+/* ---------- Catégories ---------- */
+const GROUPS = ['Artisans','Commerces','Alimentation','Restauration','Beauté & bien-être','Auto & mobilité','Bureaux & services','Santé','Hébergement'];
+const LABELS = {
+  // artisans
+  plumber:'Plombier', electrician:'Électricien', carpenter:'Menuisier / charpentier', painter:'Peintre', roofer:'Couvreur',
+  mason:'Maçon', builder:'Entreprise de bâtiment', tiler:'Carreleur', hvac:'Chauffagiste / clim', gardener:'Paysagiste',
+  locksmith:'Serrurier', glaziery:'Vitrier', joiner:'Menuisier', plasterer:'Plâtrier', stonemason:'Tailleur de pierre',
+  metal_construction:'Métallier', blacksmith:'Ferronnier', upholsterer:'Tapissier', tailor:'Couturier / retouches',
+  shoemaker:'Cordonnier', photographer:'Photographe', caterer:'Traiteur', key_cutter:'Clés minute', window_construction:'Pose de fenêtres',
+  insulation:'Isolation', floorer:'Solier / parqueteur', scaffolder:'Échafaudeur', electronics_repair:'Réparation électronique',
+  dressmaker:'Couturière', jeweller:'Bijoutier', watchmaker:'Horloger', sawmill:'Scierie', winery:'Viticulteur', brewery:'Brasserie',
+  confectionery:'Confiseur', handicraft:'Artisanat', pottery:'Potier', cleaning:'Nettoyage', printer:'Imprimeur', signmaker:'Enseigniste',
+  // commerces
+  bakery:'Boulangerie', butcher:'Boucherie', pastry:'Pâtisserie', greengrocer:'Primeur', cheese:'Fromagerie', seafood:'Poissonnerie',
+  deli:'Épicerie fine', convenience:'Épicerie', supermarket:'Supermarché', alcohol:'Caviste', wine:'Caviste', beverages:'Boissons',
+  chocolate:'Chocolatier', coffee:'Torréfacteur', tea:'Thés', farm:'Vente à la ferme', frozen_food:'Surgelés', health_food:'Bio / diététique',
+  hairdresser:'Coiffeur', beauty:'Institut de beauté', massage:'Massage', tattoo:'Tatoueur', cosmetics:'Cosmétiques', perfumery:'Parfumerie',
+  car_repair:'Garage auto', car:'Concession auto', car_parts:'Pièces auto', tyres:'Pneus', motorcycle:'Moto', bicycle:'Vélos',
+  clothes:'Vêtements', shoes:'Chaussures', florist:'Fleuriste', jewelry:'Bijouterie', optician:'Opticien', books:'Librairie',
+  laundry:'Laverie', dry_cleaning:'Pressing', furniture:'Meubles', hardware:'Quincaillerie', doityourself:'Bricolage',
+  electronics:'Électronique', mobile_phone:'Téléphonie', computer:'Informatique', gift:'Cadeaux', toys:'Jouets', sports:'Sport',
+  tobacco:'Tabac', newsagent:'Presse', kiosk:'Kiosque', pet:'Animalerie', pet_grooming:'Toilettage', garden_centre:'Jardinerie',
+  funeral_directors:'Pompes funèbres', travel_agency:'Agence de voyages', estate_agent:'Agence immobilière', copyshop:'Reprographie',
+  variety_store:'Bazar', second_hand:'Occasion', antiques:'Antiquités', art:'Galerie d\'art', interior_decoration:'Décoration',
+  kitchen:'Cuisiniste', bathroom_furnishing:'Salle de bains', paint:'Peinture', tailor_shop:'Retouches', fabric:'Tissus',
+  stationery:'Papeterie', music:'Musique', musical_instrument:'Instruments', photo:'Photo', bed:'Literie', houseware:'Arts de la table',
+  // restauration
+  restaurant:'Restaurant', cafe:'Café', bar:'Bar', pub:'Pub', fast_food:'Restauration rapide', ice_cream:'Glacier',
+  // divers
+  driving_school:'Auto-école', car_wash:'Lavage auto', veterinary:'Vétérinaire', dentist:'Dentiste', doctors:'Médecin',
+  pharmacy:'Pharmacie', childcare:'Garde d\'enfants', hotel:'Hôtel', guest_house:'Chambres d\'hôtes', camp_site:'Camping', chalet:'Gîte',
+  company:'Entreprise', insurance:'Assurance', lawyer:'Avocat', accountant:'Expert-comptable', architect:'Architecte',
+  estate_agent_office:'Agence immobilière', it:'Informatique', notary:'Notaire', financial:'Finance', consulting:'Conseil',
+  employment_agency:'Agence d\'intérim', tax_advisor:'Conseil fiscal', surveyor:'Géomètre', engineer:'Bureau d\'études',
+  physiotherapist:'Kinésithérapeute', advertising_agency:'Agence de communication', construction_company:'Entreprise de construction'
+};
+const BEAUTY = new Set(['hairdresser','beauty','massage','tattoo','cosmetics','perfumery']);
+const AUTO = new Set(['car_repair','car','car_parts','tyres','motorcycle','bicycle']);
+const FOOD = new Set(['bakery','butcher','pastry','greengrocer','cheese','seafood','deli','convenience','supermarket','alcohol','wine','beverages','chocolate','coffee','tea','farm','frozen_food','health_food','confectionery']);
+const RESTO = new Set(['restaurant','cafe','bar','pub','fast_food','ice_cream']);
+const HEALTH = new Set(['veterinary','dentist','doctors','pharmacy']);
+const pretty = v => { v = String(v).split(';')[0].replace(/_/g,' '); return v.charAt(0).toUpperCase() + v.slice(1); };
+
+function classify(t){
+  if (t.craft) return ['Artisans', LABELS[t.craft.split(';')[0]] || pretty(t.craft)];
+  if (t.shop){
+    const s = t.shop.split(';')[0];
+    const g = BEAUTY.has(s) ? 'Beauté & bien-être' : AUTO.has(s) ? 'Auto & mobilité' : FOOD.has(s) ? 'Alimentation' : 'Commerces';
+    return [g, LABELS[s] || pretty(s)];
+  }
+  if (t.amenity){
+    const a = t.amenity;
+    const g = RESTO.has(a) ? 'Restauration' : HEALTH.has(a) ? 'Santé' : (a === 'driving_school' || a === 'car_wash') ? 'Auto & mobilité' : 'Bureaux & services';
+    return [g, LABELS[a] || pretty(a)];
+  }
+  if (t.tourism) return ['Hébergement', LABELS[t.tourism] || pretty(t.tourism)];
+  if (t.healthcare) return ['Santé', LABELS[t.healthcare] || pretty(t.healthcare)];
+  if (t.office) return ['Bureaux & services', LABELS[t.office] || (t.office === 'yes' ? 'Bureau' : pretty(t.office))];
+  return ['Commerces','Entreprise'];
+}
+
+const SOCIAL = /(facebook\.com|fb\.com|fb\.me|instagram\.com|tiktok\.com|linktr\.ee|twitter\.com|x\.com|linkedin\.com|youtube\.com|snapchat\.com|wa\.me|pagesjaunes\.fr|google\.[a-z.]+\/maps|g\.page|goo\.gl|business\.site|tripadvisor\.|thefork\.|lafourchette\.|ubereats\.|deliveroo\.|planity\.com|doctolib\.fr|treatwell\.)/i;
+function siteState(t){
+  const urls = ['website','contact:website','url','website:fr','brand:website','operator:website'].map(k => t[k]).filter(Boolean);
+  const real = urls.filter(u => !SOCIAL.test(u));
+  if (real.length) return {state:'site'};
+  const soc = urls[0] || t['contact:facebook'] || t['contact:instagram'] || t.facebook || t.instagram || t['contact:tiktok'] || '';
+  if (soc){
+    let link = soc;
+    if (!/^https?:/i.test(link)) link = (t['contact:instagram'] === soc || t.instagram === soc ? 'https://instagram.com/' : 'https://facebook.com/') + link.replace(/^@/,'');
+    return {state:'social', social:link};
+  }
+  return {state:'none'};
+}
+
+function toBiz(el, cityName){
+  const t = el.tags || {};
+  if (!t.name) return null;
+  if (t.disused === 'yes' || t.abandoned === 'yes' || t['disused:shop'] || t.shop === 'vacant') return null;
+  const lat = el.lat ?? el.center?.lat, lon = el.lon ?? el.center?.lon;
+  if (lat == null) return null;
+  const s = siteState(t);
+  if (s.state === 'site') return {hasSite:true, name:t.name, lat, lon};
+  const [group, label] = classify(t);
+  const road = t['addr:street'] || t['contact:street'] || '';
+  const street = road ? [t['addr:housenumber'], road].filter(Boolean).join(' ') : '';
+  const town = [t['addr:postcode'], t['addr:city']].filter(Boolean).join(' ');
+  return {
+    id: el.type[0] + el.id, osm: el.type + '/' + el.id, name: t.name, group, label, lat, lon,
+    address: [street, town].filter(Boolean).join(', '), city: t['addr:city'] || cityName,
+    phone: (t.phone || t['contact:phone'] || t['contact:mobile'] || t.mobile || '').split(';')[0].trim(),
+    email: (t.email || t['contact:email'] || '').split(';')[0].trim(),
+    hours: t.opening_hours || '', site: s.state, social: s.social || '',
+    chain: !!(t.brand || t['brand:wikidata'] || t['operator:wikidata'])
+  };
+}
+
+/* ---------- Registre SIRENE ---------- */
+const TRADES = [
+  {k:'btp', label:'Bâtiment — tous métiers', q:'section_activite_principale=F', group:'Artisans', codes:'41.10A 41.10B 41.10C 41.10D 41.20A 41.20B 42.11Z 42.12Z 42.13A 42.13B 42.21Z 42.22Z 42.91Z 42.99Z 43.11Z 43.12A 43.12B 43.13Z 43.21A 43.21B 43.22A 43.22B 43.29A 43.29B 43.31Z 43.32A 43.32B 43.32C 43.33Z 43.34Z 43.39Z 43.91A 43.91B 43.99A 43.99B 43.99C 43.99D 43.99E'.split(' ')},
+  {k:'plomb', label:'Plombier / chauffagiste', q:'activite_principale=43.22A,43.22B', group:'Artisans'},
+  {k:'elec', label:'Électricien', q:'activite_principale=43.21A', group:'Artisans'},
+  {k:'macon', label:'Maçon / gros œuvre', q:'activite_principale=43.99C,41.20A', group:'Artisans'},
+  {k:'peintre', label:'Peintre / vitrier', q:'activite_principale=43.34Z', group:'Artisans'},
+  {k:'menuis', label:'Menuisier / serrurier', q:'activite_principale=43.32A,43.32B', group:'Artisans'},
+  {k:'couvr', label:'Couvreur / charpentier', q:'activite_principale=43.91A,43.91B', group:'Artisans'},
+  {k:'carrel', label:'Carreleur / sols', q:'activite_principale=43.33Z', group:'Artisans'},
+  {k:'platre', label:'Plâtrier / isolation', q:'activite_principale=43.31Z,43.29A', group:'Artisans'},
+  {k:'paysage', label:'Paysagiste', q:'activite_principale=81.30Z', group:'Artisans'},
+  {k:'nettoy', label:'Nettoyage', q:'activite_principale=81.21Z,81.22Z', group:'Bureaux & services'},
+  {k:'coiff', label:'Coiffure / beauté', q:'activite_principale=96.02A,96.02B', group:'Beauté & bien-être'},
+  {k:'garage', label:'Garage auto', q:'activite_principale=45.20A', group:'Auto & mobilité'},
+  {k:'boul', label:'Boulangerie / pâtisserie', q:'activite_principale=10.71C,10.71D', group:'Alimentation'},
+  {k:'resto', label:'Restaurant / restauration rapide', q:'activite_principale=56.10A,56.10C', group:'Restauration'},
+  {k:'taxi', label:'Taxi / VTC', q:'activite_principale=49.32Z', group:'Auto & mobilité'},
+  {k:'transp', label:'Transport / déménagement', q:'activite_principale=49.41A,49.41B,49.42Z', group:'Bureaux & services'},
+  {k:'photo', label:'Photographe', q:'activite_principale=74.20Z', group:'Bureaux & services'},
+  {k:'none', label:'Carte seule (sans registre)'}
+];
+const NAF = {
+  '43.22A':'Plombier', '43.22B':'Chauffagiste / clim', '43.21A':'Électricien', '43.99C':'Maçon', '41.20A':'Construction de maisons',
+  '41.20B':'Construction de bâtiments', '43.34Z':'Peintre / vitrier', '43.32A':'Menuisier', '43.32B':'Métallier / serrurier',
+  '43.91A':'Charpentier', '43.91B':'Couvreur', '43.33Z':'Carreleur / sols', '43.31Z':'Plâtrier', '43.29A':'Isolation',
+  '43.39Z':'Finitions du bâtiment', '43.11Z':'Démolition', '43.12A':'Terrassement', '43.12B':'Terrassement', '43.99A':'Étanchéité',
+  '43.99B':'Montage de structures', '43.99D':'Travaux spécialisés', '43.29B':'Installations diverses', '43.32C':'Agencement',
+  '81.30Z':'Paysagiste', '81.21Z':'Nettoyage', '81.22Z':'Nettoyage spécialisé', '96.02A':'Coiffeur', '96.02B':'Soins de beauté',
+  '45.20A':'Garage auto', '10.71C':'Boulangerie', '10.71D':'Pâtisserie', '56.10A':'Restaurant', '56.10C':'Restauration rapide',
+  '49.32Z':'Taxi / VTC', '49.41A':'Transport de fret', '49.41B':'Transport de proximité', '49.42Z':'Déménagement', '74.20Z':'Photographe'
+};
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+const tcase = s => String(s || '').toLowerCase().replace(/(^|[\s\-'(/])([a-zà-ÿ])/g, (m, a, b) => a + b.toUpperCase());
+const norm = s => String(s || '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[^a-z0-9]/g, '');
+const near = (a, b) => a.lat != null && b.lat != null && Math.abs(a.lat - b.lat) < 0.0025 && Math.abs(a.lon - b.lon) < 0.0035;
+const _nn = new WeakMap();
+const nn = o => { let v = _nn.get(o); if (v === undefined){ v = norm(o.name); _nn.set(o, v); } return v; };
+const sameBiz = (a, b) => { if (!near(a, b)) return false; const x = nn(a), y = nn(b); return x.length > 3 && y.length > 3 && (x.includes(y) || y.includes(x)); };
+
+const ARR = {'75056':[75101,75120], '69123':[69381,69389], '13055':[13201,13216]};
+async function sirene(p, zone, trade, onProgress){
+  const base = 'https://recherche-entreprises.api.gouv.fr/';
+  const insee = p.extratags && p.extratags['ref:INSEE'];
+  const communes = ARR[insee] ? Array.from({length: ARR[insee][1] - ARR[insee][0] + 1}, (_, i) => ARR[insee][0] + i).join(',') : insee;
+  let slot = 0;
+  const pace = async () => { const now = Date.now(), t = Math.max(now, slot); slot = t + 170; if (t > now) await sleep(t - now); };
+  let url = zone === 'area' && p.cp ? base + 'search?code_postal=' + p.cp : zone === 'area' && insee ? base + 'search?code_commune=' + encodeURIComponent(communes)
+    : base + `near_point?lat=${p.lat}&long=${p.lon}&radius=${zone === 'area' ? 3 : zone / 1000}`;
+  url += '&etat_administratif=A&per_page=25&';
+  const get = async (q, page) => {
+    for (let a = 0; a < 8; a++){
+      let r;
+      await pace();
+      try { r = await fetch(url + q + '&page=' + page, {signal:AbortSignal.timeout(20000)}); } catch(e){ await sleep(1500); continue; }
+      if (r.status === 429 || r.status >= 500){ await sleep(1000 * (a + 1)); continue; }
+      if (!r.ok) throw new Error('Registre SIRENE indisponible (' + r.status + ').');
+      return r.json();
+    }
+    throw new Error('Registre SIRENE saturé, réessayez dans un instant.');
+  };
+  let loaded = 0;
+  const all = async q => {
+    const first = await get(q, 1), tp = first.total_pages || 1, pages = Math.min(tp, 400), out = [...(first.results || [])];
+    loaded += out.length;
+    let next = 2;
+    await Promise.all([0,1,2,3].map(async () => {
+      while (next <= pages){
+        const j = await get(q, next++); out.push(...(j.results || [])); loaded += (j.results || []).length;
+        if (onProgress) onProgress(loaded);
+      }
+    }));
+    return {results: out, over: tp > pages};
+  };
+  let res = await all(trade.q);
+  const codes = trade.codes || (trade.q.startsWith('activite_principale=') ? trade.q.split('=')[1].split(',') : []);
+  if (res.over && codes.length > 1){
+    loaded = 0; res = {results: [], over: false};
+    for (const c of codes){ const x = await all('activite_principale=' + c); res.results.push(...x.results); res.over = res.over || x.over; }
+  }
+  return {results: res.results, truncated: res.over};
+}
+
+function sireneBiz(r, trade, cityName){
+  if (r.statut_diffusion !== 'O' || r.opposition_diffusion_commerciale) return null;
+  if (r.categorie_entreprise === 'GE' || r.categorie_entreprise === 'ETI') return null;
+  const ets = r.matching_etablissements || [];
+  const e = ets.length ? ets.find(x => x.est_siege && x.etat_administratif === 'A') : r.siege;
+  if (!e || (e.statut_diffusion_etablissement && e.statut_diffusion_etablissement !== 'O')) return null;
+  const d = (r.dirigeants || []).find(x => x.type_dirigeant === 'personne physique');
+  const lat = parseFloat(e.latitude), lon = parseFloat(e.longitude);
+  const code = e.activite_principale || r.activite_principale || '';
+  return {
+    id: 's' + e.siret, siret: e.siret, siren: r.siren, source: 'sirene',
+    name: tcase((e.liste_enseignes && e.liste_enseignes[0]) || e.nom_commercial || r.nom_complet),
+    legal: tcase(r.nom_complet), group: trade.group, label: NAF[code] || (trade.k === 'btp' ? 'Bâtiment' : trade.label),
+    lat: isFinite(lat) ? lat : null, lon: isFinite(lon) ? lon : null,
+    address: tcase(e.adresse), city: tcase(e.libelle_commune) || cityName, phone: '', email: '', hours: '',
+    site: 'unknown', social: '', chain: false,
+    owner: d ? tcase((d.prenoms || '').split(/[ ,]/)[0] + ' ' + (d.nom || '')).trim() : '',
+    created: (e.date_creation || r.date_creation || '').slice(0, 4)
+  };
+}
+
+/* ---------- Vérification des noms de domaine ---------- */
+const LEGAL = new Set(['sarl','sas','sasu','eurl','ei','eirl','sci','scp','snc','sa','ets','etablissements','societe','ste','entreprise','monsieur','madame']);
+function domainCands(b){
+  const words = String(b.name).toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/\(.*?\)/g, ' ')
+    .replace(/&/g, ' et ').replace(/[^a-z0-9]+/g, ' ').trim().split(' ').filter(w => w && !LEGAL.has(w));
+  const joined = words.join(''), hy = words.join('-');
+  if (joined.length < 4 || joined.length > 40) return [];
+  return (joined === hy ? [joined] : [joined, hy]).flatMap(x => [x + '.fr', x + '.com']);
+}
+async function domainExists(d){
+  const ask = async (u, h) => { const r = await fetch(u, {...h, signal:AbortSignal.timeout(8000)}); if (!r.ok) throw 0; const j = await r.json(); return j.Status === 0 && (j.Answer || []).some(a => a.type === 1 || a.type === 5 || a.type === 28); };
+  try { return await ask('https://dns.google/resolve?type=A&name=' + d); } catch {}
+  try { return await ask('https://cloudflare-dns.com/dns-query?type=A&name=' + d, {headers:{accept:'application/dns-json'}}); } catch {}
+  return null;
+}
+const domHTML = b => b.dom === undefined ? '' : b.dom
+  ? `<a class="badge domyes" href="https://${esc(b.dom)}" target="_blank" rel="noopener" title="Un domaine à ce nom existe : ouvrez-le pour vérifier s'il s'agit de cette entreprise">Domaine possible : ${esc(b.dom)} ↗</a>`
+  : '<span class="badge none" title="Aucun nom de domaine .fr ou .com à ce nom">Aucun domaine à son nom</span>';
+let domToken = 0;
+async function checkDomains(list){
+  const tok = ++domToken, todo = list.filter(b => b.dom === undefined);
+  let i = 0, done = 0;
+  const prog = () => $('prog').innerHTML = done < todo.length && tok === domToken
+    ? `<span class="spin"></span>Recherche d'un site au nom de chaque entreprise… ${Math.round(done / todo.length * 100)} %` : '';
+  prog();
+  await Promise.all(Array.from({length: 8}, async () => {
+    while (i < todo.length && tok === domToken){
+      const b = todo[i++]; let found = '';
+      for (const d of domainCands(b)){ const ok = await domainExists(d); if (ok === null){ found = null; break; } if (ok){ found = d; break; } }
+      if (tok !== domToken) return;
+      if (found !== null){
+        b.dom = found; if (saved[b.id]) saved[b.id].biz.dom = found;
+        const el = document.querySelector(`[data-dom="${CSS.escape(b.id)}"]`); if (el) el.innerHTML = domHTML(b);
+      }
+      if (++done % 20 === 0){ prog(); renderStats(); }
+    }
+  }));
+  if (tok !== domToken) return;
+  persist(); prog();
+  if ($('fSite').value === 'dom' || $('fSite').value === 'nodom') render(false); else renderStats();
+}
+
+/* ---------- Google Places ---------- */
+const GKEY = 'vitrinezero.gkey', GCACHE = 'vitrinezero.google.v1', GCOUNT = 'vitrinezero.gcount';
+let gcache = {};
+try { gcache = JSON.parse(localStorage.getItem(GCACHE) || '{}'); } catch { gcache = {}; }
+const gkey = () => { try { return localStorage.getItem(GKEY) || ''; } catch { return ''; } };
+const month = () => new Date().toISOString().slice(0, 7);
+function gcount(add){
+  let c = {}; try { c = JSON.parse(localStorage.getItem(GCOUNT) || '{}'); } catch {}
+  if (c.m !== month()) c = {m: month(), n: 0};
+  if (add){ c.n += add; try { localStorage.setItem(GCOUNT, JSON.stringify(c)); } catch {} }
+  return c.n;
+}
+const meters = (a, b, c, d) => { const x = (d - b) * Math.cos((a + c) / 2 * Math.PI / 180), y = c - a; return Math.sqrt(x * x + y * y) * 111320; };
+const GENERIC = new Set(['plomberie','electricite','peinture','renovation','batiment','construction','services','service','entreprise','travaux','maconnerie','menuiserie','garage','boulangerie','restaurant','coiffure','salon','france','paris','habitat','isolation','societe','groupe']);
+const tokens = s => String(s || '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').split(/[^a-z0-9]+/).filter(w => w.length > 3 && !GENERIC.has(w));
+function gMatch(b, pl){
+  const pn = (pl.displayName && pl.displayName.text) || '', np = norm(pn);
+  const d = b.lat != null && pl.location ? meters(b.lat, b.lon, pl.location.latitude, pl.location.longitude) : null;
+  const incl = x => { x = norm(x); return x.length > 3 && np.length > 3 && (x.includes(np) || np.includes(x)); };
+  const pt = new Set(tokens(pn)), share = [...tokens(b.name), ...tokens(b.legal), ...tokens(b.owner)].some(t => pt.has(t));
+  if (incl(b.name) || incl(b.legal)) return d == null || d < 5000;
+  return share && (d == null || d < 400);
+}
+async function gLookup(b){
+  const body = {textQuery: [b.name, b.address || b.city].filter(Boolean).join(', '), languageCode: 'fr', maxResultCount: 4};
+  if (b.lat != null) body.locationBias = {circle: {center: {latitude: b.lat, longitude: b.lon}, radius: 2000}};
+  const r = await fetch('https://places.googleapis.com/v1/places:searchText', {
+    method: 'POST', signal: AbortSignal.timeout(20000),
+    headers: {'Content-Type': 'application/json', 'X-Goog-Api-Key': gkey(),
+      'X-Goog-FieldMask': 'places.id,places.displayName,places.formattedAddress,places.location,places.nationalPhoneNumber,places.websiteUri,places.rating,places.userRatingCount,places.businessStatus,places.googleMapsUri'},
+    body: JSON.stringify(body)});
+  const j = await r.json().catch(() => ({}));
+  if (!r.ok){
+    const m = (j.error && j.error.message) || ('réponse ' + r.status);
+    throw new Error(/API key not valid/i.test(m) ? 'Clé Google invalide : vérifiez-la dans « Clé Google ».' : 'Google a refusé la requête : ' + m);
+  }
+  gcount(1);
+  const pl = (j.places || []).find(x => gMatch(b, x));
+  if (!pl) return {found: false};
+  return {found: true, name: pl.displayName && pl.displayName.text, phone: pl.nationalPhoneNumber || '', site: pl.websiteUri || '',
+    rating: pl.rating || null, reviews: pl.userRatingCount || 0, closed: pl.businessStatus === 'CLOSED_PERMANENTLY', maps: pl.googleMapsUri || ''};
+}
+function applyG(b, g){
+  b.g = g;
+  if (!g.found) return;
+  if (g.phone && !b.phone) b.phone = g.phone;
+  if (g.site && !SOCIAL.test(g.site)) b.site = 'site';
+  else if (g.site){ b.site = 'social'; if (!b.social) b.social = g.site; }
+  else if (b.site === 'unknown') b.site = 'none';
+}
+function gHTML(b){
+  const g = b.g; if (!g) return '';
+  if (!g.found) return '<span class="badge" title="Aucune fiche Google correspondante : entreprise peu visible en ligne">Introuvable sur Google</span>';
+  let h = '';
+  if (g.closed) h += '<span class="badge closed">Fermé définitivement</span>';
+  if (b.site === 'site' && /^https?:\/\//i.test(g.site)){ let host = g.site; try { host = new URL(g.site).hostname.replace(/^www\./, ''); } catch {}
+    h += `<a class="badge domyes" href="${esc(g.site)}" target="_blank" rel="noopener">Site : ${esc(host)} ↗</a>`; }
+  else if (!g.site) h += '<span class="badge gok">Sans site, confirmé par Google</span>';
+  if (g.rating) h += `<span class="badge">★ ${String(g.rating).replace('.', ',')} · ${g.reviews} avis</span>`;
+  return h;
+}
+async function enrich(b){
+  const g = await gLookup(b);
+  applyG(b, g); gcache[b.id] = g;
+  try { localStorage.setItem(GCACHE, JSON.stringify(gcache)); } catch {}
+  if (saved[b.id]){ saved[b.id].biz = b; persist(); }
+  const card = document.querySelector(`.card[data-id="${CSS.escape(b.id)}"]`);
+  if (card) card.outerHTML = cardHTML(b);
+  if (markers[b.id]) markers[b.id].setStyle({fillColor: colorOf(b)});
+}
+let gRun = 0;
+async function enrichAll(){
+  if (!gkey()){ openG(); return; }
+  if (gRun){ gRun = 0; return; }
+  const todo = current.filter(b => !b.g);
+  if (!todo.length){ $('prog').textContent = 'Toutes les entreprises affichées sont déjà enrichies.'; return; }
+  if (!confirm(`Enrichir ${todo.length} entreprise${todo.length > 1 ? 's' : ''} via Google Places ?\n\nCela envoie ${todo.length} requête${todo.length > 1 ? 's' : ''} facturable${todo.length > 1 ? 's' : ''} sur votre compte Google (environ ${(todo.length * 0.035).toFixed(2).replace('.', ',')} $ au-delà du quota gratuit mensuel).\nRequêtes déjà envoyées ce mois-ci depuis ce navigateur : ${gcount()}.`)) return;
+  const run = gRun = Date.now(); let i = 0, done = 0, err = null;
+  $('gBulk').textContent = 'Arrêter';
+  await Promise.all([0,1,2].map(async () => {
+    while (i < todo.length && gRun === run && !err){
+      const b = todo[i++];
+      try { await enrich(b); } catch(e){ err = e; break; }
+      $('prog').innerHTML = `<span class="spin"></span>Enrichissement Google… ${++done} / ${todo.length}`;
+      if (done % 10 === 0) renderStats();
+    }
+  }));
+  if (gRun === run) gRun = 0;
+  $('gBulk').textContent = 'Enrichir via Google';
+  $('prog').textContent = err ? err.message + ` (${done} entreprise${done > 1 ? 's' : ''} enrichie${done > 1 ? 's' : ''} avant l'arrêt)` : `Enrichissement terminé : ${done} entreprise${done > 1 ? 's' : ''}.`;
+  $('prog').classList.toggle('err', !!err);
+  fillCats(); render(false);
+}
+function openG(){
+  $('gkeyIn').value = gkey();
+  $('gInfo').textContent = 'Requêtes envoyées ce mois-ci depuis ce navigateur : ' + gcount() + '.';
+  $('gdlg').showModal();
+}
+
+/* ---------- Suivi local ---------- */
+const KEY = 'vitrinezero.prospects.v1';
+let saved = {};
+try { saved = JSON.parse(localStorage.getItem(KEY) || '{}'); } catch { saved = {}; }
+const persist = () => { try { localStorage.setItem(KEY, JSON.stringify(saved)); } catch {} };
+const STATUS = {todo:'À contacter', contacte:'Contacté', interesse:'Intéressé', signe:'Signé', refus:'Refus'};
+const statusOf = b => saved[b.id]?.status || 'todo';
+const noteOf = b => saved[b.id]?.note || '';
+function track(b, patch){
+  const cur = saved[b.id] || {status:'todo', note:'', biz:b};
+  Object.assign(cur, patch, {biz:b});
+  if (cur.status === 'todo' && !cur.note) delete saved[b.id]; else saved[b.id] = cur;
+  persist(); updateMineCount();
+}
+const updateMineCount = () => $('mineCount').textContent = Object.keys(saved).length;
+
+/* ---------- État ---------- */
+let scan = [], view = 'scan', place = null, totals = {all:0}, shown = 150, selId = null;
+let map, layer, markers = {};
+
+function initMap(){
+  if (map) return;
+  map = L.map('map', {preferCanvas:true, zoomControl:true}).setView([46.6, 2.4], 6);
+  L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {maxZoom:19, attribution:'© <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>'}).addTo(map);
+  layer = L.layerGroup().addTo(map);
+}
+const colorOf = b => statusOf(b) !== 'todo' ? '#0f6b57' : b.site === 'site' ? '#9aa3b5' : b.site === 'social' ? '#2f6fc8' : b.site === 'unknown' ? '#7a5bd1' : '#e8833a';
+const SITE_LABEL = {none:'Aucun site détecté', social:'Réseaux sociaux seulement', unknown:'Registre SIRENE', site:'A déjà un site'};
+
+/* ---------- Recherche ---------- */
+const setStatus = (html, err) => { const s = $('status'); s.innerHTML = html; s.classList.toggle('err', !!err); };
+
+async function geocode(q){
+  const base = 'https://nominatim.openstreetmap.org/search?format=jsonv2&addressdetails=1&extratags=1&limit=8&accept-language=fr&';
+  const cp = /^\d{5}$/.test(q) ? q : '';
+  const ask = async u => { const r = await fetch(base + u, {headers:{'Accept':'application/json'}, signal:AbortSignal.timeout(20000)});
+    if (!r.ok) throw new Error('Le service de géolocalisation ne répond pas (' + r.status + ').'); return r.json(); };
+  let all = cp ? await ask('country=France&postalcode=' + cp) : [];
+  if (cp) all.forEach(p => p.cp = cp);
+  if (!all.length) all = await ask('q=' + encodeURIComponent(q));
+  let ok = all.filter(p => p.cp || p.category === 'boundary' || p.category === 'place');
+  if (!ok.length) ok = all;
+  const fr = p => (p.address && p.address.country_code) === 'fr' ? 0 : 1;
+  ok = ok.map((p, i) => [p, i]).sort((a, b) => fr(a[0]) - fr(b[0]) || a[1] - b[1]).map(x => x[0]);
+  const seen = new Set();
+  return ok.filter(p => { const k = placeLabel(p); if (seen.has(k)) return false; seen.add(k); return true; });
+}
+
+const OVERPASS = ['https://overpass-api.de/api/interpreter','https://overpass.private.coffee/api/interpreter','https://overpass.kumi.systems/api/interpreter'];
+async function overpass(query, alive){
+  const plan = [[0,0],[1,0],[2,0],[0,4000],[0,8000],[0,12000],[1,0],[0,15000]];
+  let last;
+  for (const [k, wait] of plan){
+    if (wait) await sleep(wait);
+    if (!alive()) throw new Error('annulé');
+    try {
+      const r = await fetch(OVERPASS[k], {method:'POST', body:'data=' + encodeURIComponent(query), headers:{'Content-Type':'application/x-www-form-urlencoded'}, signal:AbortSignal.timeout(75000)});
+      if (!r.ok) throw new Error('HTTP ' + r.status);
+      const j = await r.json();
+      if (!j || !Array.isArray(j.elements) || (j.remark && /timed out|out of memory|error/i.test(j.remark))) throw new Error('réponse incomplète');
+      return j;
+    } catch(e){ last = e; }
+  }
+  throw new Error('carte OpenStreetMap indisponible (' + ((last && last.message) || 'erreur') + ')');
+}
+
+/* Mémoire locale de la carte : évite de dépendre du serveur à chaque scan */
+const OSMC = 'vitrinezero.osm.v1';
+function osmCache(key, val){
+  let c = {}; try { c = JSON.parse(localStorage.getItem(OSMC) || '{}'); } catch {}
+  if (val === undefined) return c[key];
+  c[key] = val;
+  for (let n = 0; n < 8; n++){
+    const keys = Object.keys(c).sort((a, b) => c[a].t - c[b].t);
+    while (keys.length > 6) delete c[keys.shift()];
+    try { localStorage.setItem(OSMC, JSON.stringify(c)); return; }
+    catch { if (keys.length <= 1) return; delete c[keys[0]]; }
+  }
+}
+function osmProcess(elements, cityName){
+  const seen = new Set(), biz = [], ws = [];
+  for (const el of elements || []){
+    const b = toBiz(el, cityName);
+    if (!b) continue;
+    if (b.hasSite){ ws.push({name:b.name, lat:b.lat, lon:b.lon}); continue; }
+    const k = b.name.toLowerCase() + '|' + b.lat.toFixed(4) + '|' + b.lon.toFixed(4);
+    if (seen.has(k)) continue; seen.add(k);
+    biz.push(b);
+  }
+  biz.sort((a,b) => (!!b.phone - !!a.phone) || a.name.localeCompare(b.name, 'fr'));
+  return {biz, ws};
+}
+
+function buildQuery(p, zone){
+  let f;
+  if (zone === 'area' && p.osm_type === 'relation') f = '(area.a)';
+  else f = `(around:${zone === 'area' ? 3000 : zone},${p.lat},${p.lon})`;
+  const pre = f === '(area.a)' ? `rel(${Number(p.osm_id)});map_to_area->.a;` : '';
+  return `[out:json][timeout:60];${pre}(
+nwr["name"]["craft"]${f};
+nwr["name"]["shop"]${f};
+nwr["name"]["office"]${f};
+nwr["name"]["amenity"~"^(restaurant|cafe|bar|pub|fast_food|ice_cream|driving_school|car_wash|veterinary|dentist|doctors|childcare)$"]${f};
+nwr["name"]["tourism"~"^(hotel|guest_house|chalet|camp_site)$"]${f};
+nwr["name"]["healthcare"~"^(physiotherapist|alternative|podiatrist|psychotherapist|optometrist)$"]${f};
+);out center tags;`;
+}
+
+const shortName = p => p.cp ? ((p.address && (p.address.city || p.address.town || p.address.village || p.address.municipality)) || p.cp) : (p.name || (p.display_name || '').split(',')[0]);
+const placeLabel = p => { const a = p.address || {}; return [shortName(p), a.postcode, a.county || a.state, a.country].filter(Boolean).join(' · '); };
+
+let scanTok = 0;
+async function runScan(p){
+  const tok = ++scanTok, alive = () => tok === scanTok;
+  place = p;
+  const zone = $('zone').value, city = shortName(p);
+  const trade = TRADES.find(t => t.k === $('trade').value) || TRADES[0];
+  const isFr = (p.address && p.address.country_code) === 'fr';
+  const st = {osm:'wait', reg: trade.q && isFr ? 'wait' : 'off', biz:[], ws:[], regBiz:[], regN:0, regErr:'', osmDate:'', trunc:false, first:true};
+  $('go').disabled = true; domToken++; $('prog').textContent = '';
+  scan = []; if (view === 'scan') setView('scan');
+
+  const status = () => {
+    if (!alive()) return;
+    const busy = st.osm === 'wait' || st.reg === 'wait', notes = [];
+    if (st.osm === 'wait') notes.push('lecture de la carte OpenStreetMap en cours, le serveur peut être lent');
+    if (st.osm === 'fail') notes.push('carte OpenStreetMap indisponible pour l\'instant : relancez le scan plus tard pour l\'ajouter');
+    if (st.osm === 'cache') notes.push('carte en mémoire du ' + st.osmDate);
+    if (st.reg === 'wait') notes.push('lecture du registre SIRENE' + (st.regN ? ' : ' + st.regN.toLocaleString('fr-FR') + ' entreprises' : ''));
+    if (st.reg === 'fail') notes.push(st.regErr);
+    if (st.reg === 'off' && trade.q && !isFr) notes.push('registre SIRENE disponible en France uniquement');
+    if (st.trunc) notes.push('plus de 10 000 entreprises pour un même code d\'activité : réduisez la zone pour tout voir');
+    if (zone === 'area' && p.osm_type !== 'relation') notes.push('carte : rayon de 3 km autour du centre');
+    const tail = notes.length ? ' <span style="color:var(--muted)">(' + esc(notes.join(' ; ')) + ')</span>' : '';
+    if (st.osm === 'fail' && (st.reg === 'fail' || st.reg === 'off')){ setStatus('Aucune source n\'a répondu. Vérifiez votre connexion et relancez le scan.' + tail, true); return; }
+    if (busy && st.first){ setStatus(`<span class="spin"></span>Lecture des entreprises de <b>${esc(city)}</b>…${tail}`); return; }
+    setStatus(busy ? `<span class="spin"></span>Premiers résultats pour <b>${esc(placeLabel(p))}</b>.${tail}`
+      : scan.length ? `Scan terminé pour <b>${esc(placeLabel(p))}</b>.${tail}` : `Aucune entreprise trouvée pour ${esc(city)}. Essayez un rayon plus large.${tail}`);
+  };
+  const rebuild = () => {
+    if (!alive()) return;
+    const extra = st.regBiz.filter(b => {
+      if (st.ws.some(w => sameBiz(w, b))) return false;
+      const twin = st.biz.find(o => sameBiz(o, b));
+      if (twin){ twin.siret = b.siret; twin.owner = b.owner; twin.created = b.created; twin.legal = b.legal; return false; }
+      return true;
+    });
+    scan = [...st.biz, ...extra];
+    scan.forEach(b => { if (gcache[b.id] && !b.g) applyG(b, gcache[b.id]); });
+    totals = {all: st.biz.length + st.ws.length + st.regBiz.length};
+    const fit = st.first; st.first = false;
+    $('go').disabled = false;
+    status();
+    if (view === 'scan' || fit){ $('how').classList.add('hidden'); setView('scan', fit); }
+    else updateMineCount();
+    checkDomains(scan);
+  };
+  status();
+
+  const ck = (p.osm_type && p.osm_id ? p.osm_type + p.osm_id : p.lat + ',' + p.lon) + '|' + zone;
+  const cached = osmCache(ck), fresh = cached && Date.now() - cached.t < 7 * 864e5;
+  const useCache = how => { st.biz = cached.biz; st.ws = cached.ws; st.osm = how; st.osmDate = new Date(cached.t).toLocaleDateString('fr-FR'); };
+  const osmJob = fresh ? Promise.resolve(useCache('ok')) : overpass(buildQuery(p, zone), alive).then(data => {
+    const r = osmProcess(data.elements, city); st.biz = r.biz; st.ws = r.ws; st.osm = 'ok';
+    osmCache(ck, {t: Date.now(), biz: r.biz, ws: r.ws});
+  }).catch(() => { if (cached) useCache('cache'); else st.osm = 'fail'; });
+  const regJob = st.reg === 'off' ? Promise.resolve() : sirene(p, zone, trade, n => { st.regN = n; status(); }).then(res => {
+    const ids = new Set();
+    for (const r of res.results){ const b = sireneBiz(r, trade, city); if (b && !ids.has(b.id)){ ids.add(b.id); st.regBiz.push(b); } }
+    st.regBiz.sort((a,b) => (b.created || '').localeCompare(a.created || '') || a.name.localeCompare(b.name, 'fr'));
+    st.trunc = res.truncated; st.reg = 'ok';
+  }).catch(e => { st.reg = 'fail'; st.regErr = e.message; });
+  osmJob.then(rebuild); regJob.then(rebuild);
+  await Promise.race([osmJob, regJob]);
+  await Promise.allSettled([osmJob, regJob]);
+  if (alive()){ $('go').disabled = false; status(); }
+}
+
+$('form').addEventListener('submit', async ev => {
+  ev.preventDefault();
+  const q = $('city').value.trim(); if (!q) return;
+  $('go').disabled = true; $('places').innerHTML = '';
+  setStatus('<span class="spin"></span>Recherche de la ville…');
+  try {
+    const res = await geocode(q);
+    if (!res.length){ setStatus('Ville introuvable. Vérifiez l\'orthographe ou ajoutez le code postal.', true); $('go').disabled = false; return; }
+    if (res.length > 1){
+      $('places').innerHTML = res.slice(0,5).map((p,i) => `<button type="button" class="chip${i ? '' : ' on'}" data-i="${i}">${esc(placeLabel(p))}</button>`).join('');
+      $('places').onclick = e => { const c = e.target.closest('.chip'); if (!c) return;
+        [...$('places').children].forEach(x => x.classList.toggle('on', x === c)); runScan(res[+c.dataset.i]); };
+    }
+    await runScan(res[0]);
+  } catch(e){ setStatus(esc(e.message), true); $('go').disabled = false; }
+});
+
+/* ---------- Affichage ---------- */
+function source(){ return view === 'mine' ? Object.values(saved).map(s => s.biz) : scan; }
+
+function filtered(){
+  const q = $('q').value.trim().toLowerCase(), cat = $('fCat').value, site = $('fSite').value, st = $('fStatus').value;
+  const ph = $('fPhone').checked, noChain = view === 'scan' && $('fChain').checked;
+  return source().filter(b =>
+    (!q || (b.name + ' ' + b.address + ' ' + b.label + ' ' + (b.owner || '') + ' ' + (b.legal || '')).toLowerCase().includes(q)) &&
+    (!cat || b.group === cat) && (!site || (site === 'nodom' ? b.dom === '' : site === 'dom' ? !!b.dom : site === 'unknown' ? b.source === 'sirene' : site === 'gnone' ? !!(b.g && b.g.found && !b.g.site) : site === 'gmiss' ? !!(b.g && !b.g.found) : b.site === site)) && (!st || statusOf(b) === st) &&
+    (!ph || b.phone) && (!noChain || !b.chain));
+}
+
+function fillCats(){
+  const counts = {}; source().forEach(b => counts[b.group] = (counts[b.group] || 0) + 1);
+  const cur = $('fCat').value;
+  $('fCat').innerHTML = '<option value="">Toutes les catégories</option>' + GROUPS.filter(g => counts[g]).map(g => `<option value="${esc(g)}">${esc(g)} (${counts[g]})</option>`).join('');
+  $('fCat').value = counts[cur] ? cur : '';
+}
+
+function renderStats(){
+  const src = source();
+  if (view === 'mine'){
+    const c = s => src.filter(b => statusOf(b) === s).length;
+    $('stats').innerHTML = `<div class="stat hl"><b>${src.length}</b><span>prospects suivis</span></div>
+      <div class="stat"><b>${c('contacte')}</b><span>contactés</span></div>
+      <div class="stat"><b>${c('interesse')}</b><span>intéressés</span></div>
+      <div class="stat"><b>${c('signe')}</b><span>signés</span></div>`;
+  } else {
+    const ind = src.filter(b => !b.chain && b.site !== 'site'), osm = ind.filter(b => b.source !== 'sirene');
+    $('stats').innerHTML = `<div class="stat hl"><b>${osm.length}</b><span>sans site détecté sur la carte</span></div>
+      <div class="stat"><b>${ind.length - osm.length}</b><span>entreprises du registre SIRENE</span></div>
+      <div class="stat"><b>${ind.filter(b => b.dom === '').length}</b><span>sans nom de domaine à leur nom</span></div>
+      <div class="stat"><b>${ind.filter(b => b.phone).length}</b><span>avec téléphone connu</span></div>`;
+  }
+}
+
+function cardHTML(b){
+  const st = statusOf(b);
+  const g = 'https://www.google.com/search?q=' + encodeURIComponent(b.name + ' ' + (b.city || ''));
+  return `<div class="card${b.id === selId ? ' sel' : ''}" data-id="${esc(b.id)}">
+    <div class="row1"><h3>${esc(b.name)}</h3></div>
+    <div class="badges"><span class="badge">${esc(b.label)}</span>
+      <span class="badge ${b.site}">${SITE_LABEL[b.site] || SITE_LABEL.none}</span>${gHTML(b)}
+      ${b.chain ? '<span class="badge">Enseigne</span>' : ''}
+      <span data-dom="${esc(b.id)}" style="display:contents">${domHTML(b)}</span></div>
+    <div class="meta">
+      ${b.address ? `<span>📍 ${esc(b.address)}</span>` : (view === 'mine' && b.city ? `<span>📍 ${esc(b.city)}</span>` : '')}
+      ${b.phone ? `<span>📞 <a href="tel:${esc(b.phone.replace(/[^+\d]/g,''))}">${esc(b.phone)}</a></span>` : ''}
+      ${b.email ? `<span>✉️ <a href="mailto:${esc(b.email)}">${esc(b.email)}</a></span>` : ''}
+      ${b.owner ? `<span>👤 ${esc(b.owner)}${b.legal && norm(b.legal) !== norm(b.name) && !norm(b.legal).includes(norm(b.owner)) ? ' · ' + esc(b.legal) : ''}</span>` : ''}
+      ${b.created ? `<span>🗓 Créée en ${esc(b.created)}${b.siret ? ' · SIRET ' + esc(b.siret) : ''}</span>` : ''}
+    </div>
+    <div class="actions">
+      <select data-act="status" data-s="${st}">${Object.entries(STATUS).map(([k,v]) => `<option value="${k}"${k === st ? ' selected' : ''}>${v}</option>`).join('')}</select>
+      <a href="${esc(g)}" target="_blank" rel="noopener">Vérifier sur Google ↗</a>
+      ${b.social && /^https?:\/\//i.test(b.social) ? `<a href="${esc(b.social)}" target="_blank" rel="noopener">Page sociale ↗</a>` : ''}
+      ${b.g ? '' : '<button type="button" data-act="g">Enrichir (Google)</button>'}
+      ${b.g && b.g.maps && /^https:\/\//i.test(b.g.maps) ? `<a href="${esc(b.g.maps)}" target="_blank" rel="noopener">Google Maps ↗</a>` : ''}
+      ${b.phone ? '' : `<a href="https://www.pagesjaunes.fr/annuaire/chercherlespros?quoiqui=${encodeURIComponent(b.name)}&ou=${encodeURIComponent(b.city || '')}" target="_blank" rel="noopener">Trouver le téléphone ↗</a>`}
+      ${b.siret ? `<a href="https://annuaire-entreprises.data.gouv.fr/etablissement/${esc(b.siret)}" target="_blank" rel="noopener">Fiche officielle ↗</a>` : ''}
+      ${b.osm ? `<a href="https://www.openstreetmap.org/${esc(b.osm)}" target="_blank" rel="noopener">Carte ↗</a>` : ''}
+      <input data-act="note" placeholder="Note (ex. rappeler jeudi)" value="${esc(noteOf(b))}">
+    </div>
+  </div>`;
+}
+
+let current = [];
+function render(fit){
+  current = filtered();
+  renderStats();
+  $('listCount').textContent = current.length + (current.length > 1 ? ' entreprises' : ' entreprise');
+  const list = $('list');
+  if (!current.length){
+    list.innerHTML = view === 'mine' && !Object.keys(saved).length
+      ? '<div class="empty"><b>Aucun prospect suivi pour l\'instant</b>Changez le statut d\'une entreprise ou ajoutez une note : elle apparaîtra ici.</div>'
+      : '<div class="empty"><b>Aucun résultat</b>Modifiez les filtres ou lancez un scan.</div>';
+  } else {
+    list.innerHTML = current.slice(0, shown).map(cardHTML).join('') +
+      (current.length > shown ? `<button class="btn ghost more" id="more">Afficher ${Math.min(150, current.length - shown)} de plus</button>` : '');
+  }
+  initMap(); layer.clearLayers(); markers = {};
+  const pts = [];
+  for (const b of current){
+    if (b.lat == null) continue;
+    const m = L.circleMarker([b.lat, b.lon], {radius:6, weight:1.5, color:'#fff', fillColor:colorOf(b), fillOpacity:.95});
+    m.bindTooltip(b.name + ' · ' + b.label);
+    m.on('click', () => select(b.id, true));
+    m.addTo(layer); markers[b.id] = m; pts.push([b.lat, b.lon]);
+  }
+  setTimeout(() => { map.invalidateSize(); if (fit && pts.length) map.fitBounds(pts, {padding:[30,30], maxZoom:16}); }, 30);
+}
+
+function select(id, fromMap){
+  selId = id;
+  const idx = current.findIndex(b => b.id === id); if (idx < 0) return;
+  if (idx >= shown){ shown = idx + 20; render(false); }
+  document.querySelectorAll('.card.sel').forEach(c => c.classList.remove('sel'));
+  const card = document.querySelector(`.card[data-id="${CSS.escape(id)}"]`);
+  if (card){ card.classList.add('sel'); if (fromMap) card.scrollIntoView({block:'nearest', behavior:'smooth'}); }
+  const b = current[idx], m = markers[id];
+  if (!fromMap && b.lat != null) map.setView([b.lat, b.lon], Math.max(map.getZoom(), 17));
+  if (m) m.openTooltip();
+}
+
+function setView(v, fit){
+  view = v; shown = 150; selId = null;
+  $('tabScan').classList.toggle('on', v === 'scan'); $('tabMine').classList.toggle('on', v === 'mine');
+  $('chainWrap').classList.toggle('hidden', v === 'mine');
+  $('hero').classList.toggle('hidden', v === 'mine');
+  $('results').classList.toggle('hidden', v === 'scan' && !scan.length);
+  if (v === 'scan' && !scan.length) $('how').classList.remove('hidden'); else $('how').classList.add('hidden');
+  fillCats();
+  if (!$('results').classList.contains('hidden')) render(fit);
+}
+
+$('tabScan').onclick = () => setView('scan', true);
+$('tabMine').onclick = () => setView('mine', true);
+['q','fCat','fSite','fStatus','fPhone','fChain'].forEach(id => $(id).addEventListener('input', () => { shown = 150; render(false); }));
+
+$('list').addEventListener('click', e => {
+  if (e.target.id === 'more'){ shown += 150; render(false); return; }
+  const gb = e.target.closest('button[data-act="g"]');
+  if (gb){
+    if (!gkey()){ openG(); return; }
+    const b = current.find(x => x.id === gb.closest('.card').dataset.id); if (!b) return;
+    gb.disabled = true; gb.textContent = 'Recherche…'; $('prog').classList.remove('err');
+    enrich(b).then(renderStats).catch(err => { gb.disabled = false; gb.textContent = 'Enrichir (Google)'; $('prog').textContent = err.message; $('prog').classList.add('err'); });
+    return;
+  }
+  if (e.target.closest('a,select,input,button')) return;
+  const c = e.target.closest('.card'); if (c) select(c.dataset.id, false);
+});
+$('list').addEventListener('change', e => {
+  const c = e.target.closest('.card'); if (!c) return;
+  const b = current.find(x => x.id === c.dataset.id); if (!b) return;
+  if (e.target.dataset.act === 'status'){
+    track(b, {status:e.target.value}); e.target.dataset.s = e.target.value;
+    markers[b.id]?.setStyle({fillColor:colorOf(b)}); renderStats();
+  } else if (e.target.dataset.act === 'note'){
+    track(b, {note:e.target.value.trim()}); renderStats();
+  }
+});
+
+/* ---------- Export ---------- */
+$('csv').onclick = () => {
+  if (!current.length) return;
+  const cell = v => { let s = String(v ?? ''); if (/^[=+\-@\t\r]/.test(s)) s = "'" + s; return '"' + s.replace(/"/g,'""') + '"'; };
+  const head = ['Nom','Catégorie','Activité','Présence web','Adresse','Ville','Téléphone','E-mail','Page sociale','Domaine possible','Site web (Google)','Note Google','Avis Google','Google Maps','Statut','Note','Dirigeant','Raison sociale','SIRET','Année de création','Source','Latitude','Longitude','Fiche'];
+  const rows = current.map(b => [b.name, b.group, b.label, SITE_LABEL[b.site] || SITE_LABEL.none, b.address, b.city, b.phone, b.email, b.social, b.dom === '' ? 'aucun' : (b.dom || 'non vérifié'), b.g ? (b.g.found ? (b.g.site || 'aucun') : 'introuvable') : 'non enrichi', b.g && b.g.rating || '', b.g && b.g.found ? b.g.reviews : '', b.g && b.g.maps || '',
+    STATUS[statusOf(b)], noteOf(b), b.owner, b.legal, b.siret, b.created, b.source === 'sirene' ? 'SIRENE' : 'OpenStreetMap', b.lat, b.lon,
+    b.osm ? 'https://www.openstreetmap.org/' + b.osm : 'https://annuaire-entreprises.data.gouv.fr/etablissement/' + b.siret].map(cell).join(';'));
+  const blob = new Blob(['﻿' + head.map(cell).join(';') + '\r\n' + rows.join('\r\n')], {type:'text/csv;charset=utf-8'});
+  const a = document.createElement('a');
+  const slug = (view === 'mine' ? 'mes-prospects' : shortName(place || {name:'scan'})).toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g,'').replace(/[^a-z0-9]+/g,'-');
+  a.href = URL.createObjectURL(blob); a.download = `prospects-${slug}.csv`; a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+};
+
+$('trade').innerHTML = TRADES.map(t => `<option value="${t.k}">${esc(t.label)}</option>`).join('');
+$('trade').value = 'plomb';
+$('gBulk').onclick = enrichAll;
+$('gSet').onclick = openG;
+$('gSave').onclick = () => { const v = $('gkeyIn').value.trim(); try { v ? localStorage.setItem(GKEY, v) : localStorage.removeItem(GKEY); } catch {} $('gdlg').close(); $('prog').classList.remove('err'); $('prog').textContent = v ? 'Clé Google enregistrée dans ce navigateur.' : ''; };
+$('gDel').onclick = () => { try { localStorage.removeItem(GKEY); } catch {} $('gkeyIn').value = ''; $('gdlg').close(); $('prog').textContent = 'Clé Google supprimée.'; };
+updateMineCount();
+})();
+</script>
+</body>
+</html>
