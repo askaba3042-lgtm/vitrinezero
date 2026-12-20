@@ -227,6 +227,47 @@ dialog{background:linear-gradient(155deg,rgba(255,255,255,.12),rgba(255,255,255,
   body[data-state=results] .dock,dialog{background:rgba(13,15,21,.93)}
   .tabs,.legend,.how div,.search{background:rgba(16,19,26,.9)}
 }
+/* Verre 3D animé : relief, inclinaison au survol, reflets mobiles */
+@property --ang{syntax:"<angle>";inherits:false;initial-value:0deg}
+body[data-state=results] .dock{
+  background:radial-gradient(460px circle at var(--mx,30%) var(--my,-10%),rgba(255,255,255,.17),transparent 62%),var(--glass),rgba(11,13,19,.36);
+  box-shadow:0 40px 100px rgba(0,0,0,.55),0 8px 24px rgba(0,0,0,.35),var(--sheen),inset 0 -1px 0 rgba(0,0,0,.45),inset 1px 0 0 rgba(255,255,255,.10);
+  transition:background-color .6s,border-color .6s,box-shadow .6s;transform-origin:0 50%;animation:dockIn 1s var(--ease) both}
+@keyframes dockIn{from{opacity:0;transform:perspective(1400px) rotateY(-24deg) translateX(-70px) scale(.95)}to{opacity:1;transform:perspective(1400px) rotateY(0) translateX(0) scale(1)}}
+@keyframes dockUp{from{opacity:0;transform:perspective(1200px) rotateX(20deg) translateY(80px) scale(.96)}to{opacity:1;transform:perspective(1200px) rotateX(0) translateY(0) scale(1)}}
+.search,.stat,.how div,.tabs{position:relative}
+.search,.stat,.how div,.legend{transform:perspective(800px) rotateX(var(--rx,0deg)) rotateY(var(--ry,0deg)) translateZ(0);transition:transform .3s var(--ease),box-shadow .3s,opacity .5s;transform-style:preserve-3d}
+.search,.stat,.how div,.tabs,.legend,.pickbar{overflow:hidden}
+.stat,.how div,.legend{box-shadow:0 10px 26px rgba(0,0,0,.35),var(--sheen),inset 0 -1px 0 rgba(0,0,0,.4)}
+.stat:hover,.how div:hover,.legend:hover{box-shadow:0 22px 44px rgba(0,0,0,.5),var(--sheen),inset 0 -1px 0 rgba(0,0,0,.4)}
+/* reflet qui suit le curseur + balayage lumineux périodique */
+.search::after,.stat::after,.how div::after,.tabs::after,.legend::after,.pickbar::after{content:"";position:absolute;inset:0;border-radius:inherit;pointer-events:none;
+  background:radial-gradient(240px circle at var(--mx,-200px) var(--my,-200px),rgba(255,255,255,.22),transparent 65%),linear-gradient(115deg,transparent 42%,rgba(255,255,255,.17) 50%,transparent 58%);
+  background-repeat:no-repeat;background-size:100% 100%,250% 100%;background-position:0 0,150% 0;animation:sweep 7s var(--ease) infinite}
+.stat:nth-child(2)::after{animation-delay:.5s}.stat:nth-child(3)::after{animation-delay:1s}.stat:nth-child(4)::after{animation-delay:1.5s}
+.how div:nth-child(2)::after{animation-delay:.6s}.how div:nth-child(3)::after{animation-delay:1.2s}
+@keyframes sweep{0%{background-position:0 0,150% 0}38%,100%{background-position:0 0,-50% 0}}
+/* liseré lumineux tournant */
+.search::before,.stat.hl::before,.how div::before{content:"";position:absolute;inset:0;border-radius:inherit;padding:1px;pointer-events:none;
+  background:conic-gradient(from var(--ang),transparent 0 62%,rgba(240,219,168,.95) 78%,rgba(255,255,255,.9) 82%,transparent 92%);
+  -webkit-mask:linear-gradient(#000 0 0) content-box,linear-gradient(#000 0 0);-webkit-mask-composite:xor;mask-composite:exclude;animation:spin 6s linear infinite}
+@keyframes spin{to{--ang:360deg}}
+.how div{animation:floaty 7s ease-in-out infinite}
+.how div:nth-child(2){animation-delay:-2.3s}.how div:nth-child(3){animation-delay:-4.6s}
+@keyframes floaty{0%,100%{translate:0 0}50%{translate:0 -9px}}
+/* fiches : entrée en 3D et relief au survol */
+.card{transition:background .2s,transform .3s var(--ease),box-shadow .3s}
+.card:hover{transform:translateY(-3px);box-shadow:0 16px 34px rgba(0,0,0,.4),var(--sheen);
+  background:radial-gradient(280px circle at var(--mx,50%) var(--my,50%),rgba(255,255,255,.14),transparent 70%),rgba(255,255,255,.05)}
+.card.sel,.card.sel:hover{background:radial-gradient(280px circle at var(--mx,50%) var(--my,50%),rgba(240,219,168,.16),transparent 70%),rgba(212,175,106,.13)}
+.list.enter .card{animation:cardIn .75s var(--ease) both;transform-origin:50% 0}
+.list.enter .card:nth-child(2){animation-delay:.07s}.list.enter .card:nth-child(3){animation-delay:.14s}.list.enter .card:nth-child(4){animation-delay:.21s}.list.enter .card:nth-child(5){animation-delay:.28s}.list.enter .card:nth-child(6){animation-delay:.35s}.list.enter .card:nth-child(n+7){animation-delay:.42s}
+@keyframes cardIn{from{opacity:0;transform:perspective(900px) rotateX(-32deg) translateY(30px) scale(.95)}to{opacity:1;transform:perspective(900px) rotateX(0) translateY(0) scale(1)}}
+/* boutons en relief */
+.btn{box-shadow:inset 0 1px 0 rgba(255,255,255,.65),inset 0 -2px 0 rgba(0,0,0,.16),0 3px 0 #8f6f33,0 14px 28px rgba(201,162,87,.28);transition:filter .2s,transform .12s,box-shadow .12s}
+.btn:active{transform:translateY(3px);box-shadow:inset 0 1px 0 rgba(255,255,255,.5),0 0 0 #8f6f33,0 6px 14px rgba(201,162,87,.2)}
+.btn.ghost,.btn.ghost:active{box-shadow:var(--sheen),0 2px 0 rgba(0,0,0,.35)}
+@media (max-width:820px){body[data-state=results] .dock{transform-origin:50% 100%;animation-name:dockUp}}
 @media (max-width:820px){
   header.top{padding:10px 12px;gap:6px}
   .logo{font-size:18px}.logo-mark{width:32px;height:32px}
@@ -1151,6 +1192,7 @@ function render(fit){
       step();
     });
   } else dots.forEach(m => m.addTo(layer));
+  if (fit && !reduce){ const l = $('list'); l.classList.remove('enter'); void l.offsetWidth; l.classList.add('enter'); clearTimeout(l._t); l._t = setTimeout(() => l.classList.remove('enter'), 1400); }
   if (fit && view === 'mine' && pts.length) flyBounds(L.latLngBounds(pts), 1.4);
   setTimeout(doFit, 30);
 }
@@ -1288,6 +1330,29 @@ $('home').onclick = () => {
   setView('scan');
   const w = WORLD(); reduce ? map.setView(w.c, w.z) : map.flyTo(w.c, w.z, {duration: 2.2, easeLinearity: .16});
 };
+// verre 3D : inclinaison et reflet qui suivent le curseur
+if (!reduce){
+  const TILT = '.how div,.stat,.legend,body[data-state=home] .search';
+  let lastT = null;
+  const flat = el => { el.style.setProperty('--rx', '0deg'); el.style.setProperty('--ry', '0deg'); el.style.removeProperty('--mx'); el.style.removeProperty('--my'); };
+  document.addEventListener('pointermove', e => {
+    if (e.pointerType === 'touch' || !e.target.closest) return;
+    for (const sel of ['.dock', '.card', '.tabs,.pickbar,.search']){
+      const g = e.target.closest(sel); if (!g) continue;
+      const r = g.getBoundingClientRect();
+      g.style.setProperty('--mx', (e.clientX - r.left) + 'px'); g.style.setProperty('--my', (e.clientY - r.top) + 'px');
+    }
+    const el = e.target.closest(TILT);
+    if (lastT && lastT !== el){ flat(lastT); lastT = null; }
+    if (!el) return;
+    const r = el.getBoundingClientRect(), x = (e.clientX - r.left) / r.width, y = (e.clientY - r.top) / r.height;
+    const k = el.classList.contains('search') ? 5 : 11;
+    el.style.setProperty('--ry', ((x - .5) * k).toFixed(2) + 'deg'); el.style.setProperty('--rx', ((.5 - y) * k).toFixed(2) + 'deg');
+    el.style.setProperty('--mx', (e.clientX - r.left) + 'px'); el.style.setProperty('--my', (e.clientY - r.top) + 'px');
+    lastT = el;
+  }, {passive: true});
+  document.addEventListener('pointerleave', () => { if (lastT){ flat(lastT); lastT = null; } });
+}
 initMap();
 updateMineCount();
 })();
