@@ -75,7 +75,13 @@ header.top{display:flex;align-items:center;justify-content:space-between;padding
 .card:hover{background:#fbfaf7}
 .card.sel{background:var(--brand-l)}
 .card h3{margin:0;font-size:16px;letter-spacing:-.01em}
-.row1{display:flex;justify-content:space-between;gap:10px;align-items:flex-start}
+.row1{display:flex;gap:10px;align-items:center}
+.row1 h3{flex:1;min-width:0}
+.row1 input[type=checkbox],#pickAll{width:18px;height:18px;accent-color:var(--brand);cursor:pointer;flex:none}
+.pickbar{position:sticky;top:0;z-index:600;display:flex;gap:8px;flex-wrap:wrap;align-items:center;padding:10px 14px;background:var(--brand-l);border-bottom:1px solid #b9ddd2}
+.pickbar b{margin-right:auto;color:var(--brand-d)}
+.pickbar select{border:1px solid #b9ddd2;border-radius:10px;padding:0 10px;height:38px;background:#fff;max-width:220px}
+.pickbar .btn{height:38px;padding:0 14px}
 .badges{display:flex;gap:5px;flex-wrap:wrap;margin:6px 0}
 .badge{font-size:11.5px;font-weight:600;border-radius:999px;padding:2px 9px;background:#eef0f5;color:var(--ink2)}
 .badge.none{background:var(--accent-l);color:#a2500f}
@@ -171,7 +177,7 @@ footer p{margin:0 0 6px;max-width:900px}
   <section class="how" id="how">
     <div><span class="n">1</span><b>Scannez une ville</b><p>Commerces, restaurants, salons, garages et artisans de la carte. En option, tous les professionnels d'un métier inscrits au registre SIRENE.</p></div>
     <div><span class="n">2</span><b>Repérez les absents du web</b><p>Chaque fiche indique « aucun site détecté », « réseaux sociaux seulement » et, pour chaque entreprise, si un nom de domaine existe à son nom.</p></div>
-    <div><span class="n">3</span><b>Suivez votre prospection</b><p>Statut, note, vérification Google en un clic et export CSV pour votre tableur ou votre CRM.</p></div>
+    <div><span class="n">3</span><b>Suivez votre prospection</b><p>Cochez les entreprises qui vous intéressent, rangez-les dans vos listes de prospection, puis suivez statut et notes et exportez en CSV.</p></div>
   </section>
 
   <section id="results" class="hidden">
@@ -192,6 +198,8 @@ footer p{margin:0 0 6px;max-width:900px}
             <option value="site">A déjà un site (Google)</option>
             <option value="gmiss">Introuvable sur Google</option>
           </select>
+          <select id="fList" class="hidden" title="Liste de prospection"></select>
+          <button class="btn ghost hidden" id="listDel" type="button">Supprimer cette liste</button>
           <select id="fStatus">
             <option value="">Tous les statuts</option>
             <option value="todo">À contacter</option>
@@ -204,7 +212,14 @@ footer p{margin:0 0 6px;max-width:900px}
           <label class="ck" id="chainWrap"><input type="checkbox" id="fChain" checked> Sans les enseignes</label>
           <label class="ck" title="Masque les entreprises pour lesquelles un nom de domaine à leur nom a été trouvé, ou un site confirmé par Google"><input type="checkbox" id="fStrict" checked> Masquer celles qui ont peut-être un site</label>
         </div>
-        <div class="listhead"><span id="listCount"></span><span class="headbtns"><button class="btn ghost" id="gBulk" title="Téléphone, site réel et avis via Google Places">Enrichir via Google</button><button class="btn ghost" id="gSet" title="Clé Google Places">Clé Google</button><button class="btn ghost" id="csv">Exporter en CSV</button></span></div>
+        <div class="listhead"><label class="ck" title="Tout sélectionner"><input type="checkbox" id="pickAll"> <span id="listCount"></span></label><span class="headbtns"><button class="btn ghost" id="gBulk" title="Téléphone, site réel et avis via Google Places">Enrichir via Google</button><button class="btn ghost" id="gSet" title="Clé Google Places">Clé Google</button><button class="btn ghost" id="csv">Exporter en CSV</button></span></div>
+        <div class="pickbar hidden" id="pickbar">
+          <b id="pickN"></b>
+          <select id="listPick" title="Liste de prospection"></select>
+          <button class="btn" id="pickAdd">Ajouter à la liste</button>
+          <button class="btn ghost" id="pickRemove">Retirer de mes prospects</button>
+          <button class="btn ghost" id="pickClear">Annuler</button>
+        </div>
         <div class="list" id="list"></div>
       </div>
       <div class="panel mapbox">
@@ -618,10 +633,47 @@ const noteOf = b => saved[b.id]?.note || '';
 function track(b, patch){
   const cur = saved[b.id] || {status:'todo', note:'', biz:b};
   Object.assign(cur, patch, {biz:b});
-  if (cur.status === 'todo' && !cur.note) delete saved[b.id]; else saved[b.id] = cur;
+  if (cur.status === 'todo' && !cur.note && !cur.list) delete saved[b.id]; else saved[b.id] = cur;
   persist(); updateMineCount();
 }
 const updateMineCount = () => $('mineCount').textContent = Object.keys(saved).length;
+
+/* ---------- Sélection et listes de prospection ---------- */
+const LKEY = 'vitrinezero.lists.v1';
+let lists = [];
+try { lists = JSON.parse(localStorage.getItem(LKEY) || '[]'); } catch { lists = []; }
+Object.values(saved).forEach(x => { if (x.list && !lists.includes(x.list)) lists.push(x.list); });
+const saveLists = () => { try { localStorage.setItem(LKEY, JSON.stringify(lists)); } catch {} };
+const listOf = b => (saved[b.id] && saved[b.id].list) || '';
+const picked = new Set();
+function fillLists(){
+  const cur = $('listPick').value, curF = $('fList').value;
+  $('listPick').innerHTML = lists.map(n => `<option value="${esc(n)}">${esc(n)}</option>`).join('') + '<option value="__new">＋ Nouvelle liste…</option>';
+  if (lists.includes(cur)) $('listPick').value = cur;
+  const all = Object.values(saved), n = l => all.filter(x => (x.list || '') === l).length;
+  $('fList').innerHTML = '<option value="">Toutes les listes</option>' + lists.map(l => `<option value="${esc(l)}">${esc(l)} (${n(l)})</option>`).join('') + `<option value="__none">Sans liste (${n('')})</option>`;
+  $('fList').value = lists.includes(curF) || curF === '__none' ? curF : '';
+  $('listDel').classList.toggle('hidden', view !== 'mine' || !lists.includes($('fList').value));
+}
+function newList(){
+  const name = (prompt('Nom de la nouvelle liste de prospection :', lists.length ? '' : 'Ma prospection') || '').trim().slice(0, 60);
+  if (!name) return '';
+  if (!lists.includes(name)){ lists.push(name); saveLists(); }
+  fillLists(); $('listPick').value = name;
+  return name;
+}
+function updatePick(){
+  const n = picked.size;
+  $('pickbar').classList.toggle('hidden', !n);
+  $('pickN').textContent = n + (n > 1 ? ' entreprises sélectionnées' : ' entreprise sélectionnée');
+  $('pickAll').checked = current.length > 0 && current.every(b => picked.has(b.id));
+  $('pickRemove').classList.toggle('hidden', view !== 'mine');
+  $('pickAdd').textContent = view === 'mine' ? 'Déplacer vers la liste' : 'Ajouter à la liste';
+}
+function pickedBiz(){
+  const byId = new Map(); [...scan, ...Object.values(saved).map(x => x.biz)].forEach(b => { if (!byId.has(b.id) || scan.includes(b)) byId.set(b.id, b); });
+  return [...picked].map(id => byId.get(id)).filter(Boolean);
+}
 
 /* ---------- État ---------- */
 let scan = [], view = 'scan', place = null, totals = {all:0}, shown = 150, selId = null;
@@ -641,7 +693,7 @@ function initMap(){
   layer = L.layerGroup().addTo(map);
   if (window.ResizeObserver) new ResizeObserver(doFit).observe($('map'));
 }
-const colorOf = b => statusOf(b) !== 'todo' ? '#0f6b57' : b.site === 'site' ? '#9aa3b5' : b.site === 'social' ? '#2f6fc8' : b.site === 'unknown' ? '#7a5bd1' : '#e8833a';
+const colorOf = b => saved[b.id] ? '#0f6b57' : b.site === 'site' ? '#9aa3b5' : b.site === 'social' ? '#2f6fc8' : b.site === 'unknown' ? '#7a5bd1' : '#e8833a';
 const SITE_LABEL = {none:'Aucun site détecté', social:'Réseaux sociaux seulement', unknown:'Registre SIRENE', site:'A déjà un site'};
 
 /* ---------- Recherche ---------- */
@@ -746,7 +798,7 @@ async function runScan(p){
   const isFr = (p.address && p.address.country_code) === 'fr';
   const st = {osm:'wait', reg: trade.q && isFr ? 'wait' : 'off', biz:[], ws:[], regBiz:[], regN:0, regErr:'', osmDate:'', trunc:false, first:true};
   $('go').disabled = true; domToken++; $('prog').textContent = '';
-  scan = []; if (view === 'scan') setView('scan');
+  scan = []; picked.clear(); if (view === 'scan') setView('scan');
 
   const status = () => {
     if (!alive()) return;
@@ -827,11 +879,12 @@ function source(){ return view === 'mine' ? Object.values(saved).map(s => s.biz)
 function filtered(){
   const q = $('q').value.trim().toLowerCase(), cat = $('fCat').value, site = $('fSite').value, st = $('fStatus').value;
   const ph = $('fPhone').checked, noChain = view === 'scan' && $('fChain').checked;
+  const fl = view === 'mine' ? $('fList').value : '';
   const strict = view === 'scan' && $('fStrict').checked && site !== 'dom' && site !== 'site';
   return source().filter(b =>
     (!q || (b.name + ' ' + b.address + ' ' + b.label + ' ' + (b.owner || '') + ' ' + (b.legal || '')).toLowerCase().includes(q)) &&
     (!cat || b.group === cat) && (!site || (site === 'nodom' ? b.dom === '' : site === 'dom' ? !!b.dom : site === 'unknown' ? b.source === 'sirene' : site === 'gnone' ? !!(b.g && b.g.found && !b.g.site) : site === 'gmiss' ? !!(b.g && !b.g.found) : b.site === site)) && (!st || statusOf(b) === st) &&
-    (!ph || b.phone) && (!noChain || !b.chain) && (!strict || (!b.dom && b.site !== 'site')));
+    (!ph || b.phone) && (!noChain || !b.chain) && (!strict || (!b.dom && b.site !== 'site')) && (!fl || (fl === '__none' ? !listOf(b) : listOf(b) === fl)));
 }
 
 function fillCats(){
@@ -862,8 +915,9 @@ function cardHTML(b){
   const st = statusOf(b);
   const g = 'https://www.google.com/search?q=' + encodeURIComponent(b.name + ' ' + (b.city || ''));
   return `<div class="card${b.id === selId ? ' sel' : ''}" data-id="${esc(b.id)}">
-    <div class="row1"><h3>${esc(b.name)}</h3></div>
+    <div class="row1"><input type="checkbox" data-act="pick" aria-label="Sélectionner ${esc(b.name)}"${picked.has(b.id) ? ' checked' : ''}><h3>${esc(b.name)}</h3></div>
     <div class="badges"><span class="badge">${esc(b.label)}</span>
+      ${listOf(b) ? `<span class="badge gok" title="Liste de prospection">📋 ${esc(listOf(b))}</span>` : ''}
       <span class="badge ${b.site}">${SITE_LABEL[b.site] || SITE_LABEL.none}</span>${gHTML(b)}
       ${b.chain ? '<span class="badge">Enseigne</span>' : ''}
       <span data-dom="${esc(b.id)}" style="display:contents">${domHTML(b)}</span></div>
@@ -896,12 +950,13 @@ function render(fit){
   const list = $('list');
   if (!current.length){
     list.innerHTML = view === 'mine' && !Object.keys(saved).length
-      ? '<div class="empty"><b>Aucun prospect suivi pour l\'instant</b>Changez le statut d\'une entreprise ou ajoutez une note : elle apparaîtra ici.</div>'
+      ? '<div class="empty"><b>Aucun prospect pour l\'instant</b>Dans la recherche, cochez des entreprises puis cliquez sur « Ajouter à la liste ».</div>'
       : '<div class="empty"><b>Aucun résultat</b>Modifiez les filtres ou lancez un scan.</div>';
   } else {
     list.innerHTML = current.slice(0, shown).map(cardHTML).join('') +
       (current.length > shown ? `<button class="btn ghost more" id="more">Afficher ${Math.min(150, current.length - shown)} de plus</button>` : '');
   }
+  updatePick();
   initMap(); layer.clearLayers(); markers = {};
   const pts = [];
   for (const b of current){
@@ -928,7 +983,9 @@ function select(id, fromMap){
 }
 
 function setView(v, fit){
+  if (v !== view) picked.clear();
   view = v; shown = 150; selId = null;
+  $('fList').classList.toggle('hidden', v !== 'mine'); fillLists();
   $('tabScan').classList.toggle('on', v === 'scan'); $('tabMine').classList.toggle('on', v === 'mine');
   $('chainWrap').classList.toggle('hidden', v === 'mine');
   $('hero').classList.toggle('hidden', v === 'mine');
@@ -940,7 +997,7 @@ function setView(v, fit){
 
 $('tabScan').onclick = () => setView('scan', true);
 $('tabMine').onclick = () => setView('mine', true);
-['q','fCat','fSite','fStatus','fPhone','fChain','fStrict'].forEach(id => $(id).addEventListener('input', () => { shown = 150; render(false); }));
+['q','fCat','fSite','fStatus','fPhone','fChain','fStrict','fList'].forEach(id => $(id).addEventListener('input', () => { shown = 150; render(false); }));
 
 $('list').addEventListener('click', e => {
   if (e.target.id === 'more'){ shown += 150; render(false); return; }
@@ -958,7 +1015,9 @@ $('list').addEventListener('click', e => {
 $('list').addEventListener('change', e => {
   const c = e.target.closest('.card'); if (!c) return;
   const b = current.find(x => x.id === c.dataset.id); if (!b) return;
-  if (e.target.dataset.act === 'status'){
+  if (e.target.dataset.act === 'pick'){
+    e.target.checked ? picked.add(b.id) : picked.delete(b.id); updatePick();
+  } else if (e.target.dataset.act === 'status'){
     track(b, {status:e.target.value}); e.target.dataset.s = e.target.value;
     markers[b.id]?.setStyle({fillColor:colorOf(b)}); renderStats();
   } else if (e.target.dataset.act === 'note'){
@@ -970,9 +1029,9 @@ $('list').addEventListener('change', e => {
 $('csv').onclick = () => {
   if (!current.length) return;
   const cell = v => { let s = String(v ?? ''); if (/^[=+\-@\t\r]/.test(s)) s = "'" + s; return '"' + s.replace(/"/g,'""') + '"'; };
-  const head = ['Nom','Catégorie','Activité','Présence web','Adresse','Ville','Téléphone','E-mail','Page sociale','Domaine possible','Site web (Google)','Note Google','Avis Google','Google Maps','Statut','Note','Dirigeant','Raison sociale','SIRET','Année de création','Source','Latitude','Longitude','Fiche'];
-  const rows = current.map(b => [b.name, b.group, b.label, SITE_LABEL[b.site] || SITE_LABEL.none, b.address, b.city, b.phone, b.email, b.social, b.dom === '' ? 'aucun' : (b.dom || 'non vérifié'), b.g ? (b.g.found ? (b.g.site || 'aucun') : 'introuvable') : 'non enrichi', b.g && b.g.rating || '', b.g && b.g.found ? b.g.reviews : '', b.g && b.g.maps || '',
-    STATUS[statusOf(b)], noteOf(b), b.owner, b.legal, b.siret, b.created, b.source === 'sirene' ? 'SIRENE' : 'OpenStreetMap', b.lat, b.lon,
+  const head = ['Nom','Catégorie','Activité','Présence web','Adresse','Ville','Téléphone','E-mail','Page sociale','Domaine possible','Site web (Google)','Note Google','Avis Google','Google Maps','Liste','Statut','Note','Dirigeant','Raison sociale','SIRET','Année de création','Source','Latitude','Longitude','Fiche'];
+  const rows = (picked.size ? current.filter(b => picked.has(b.id)) : current).map(b => [b.name, b.group, b.label, SITE_LABEL[b.site] || SITE_LABEL.none, b.address, b.city, b.phone, b.email, b.social, b.dom === '' ? 'aucun' : (b.dom || 'non vérifié'), b.g ? (b.g.found ? (b.g.site || 'aucun') : 'introuvable') : 'non enrichi', b.g && b.g.rating || '', b.g && b.g.found ? b.g.reviews : '', b.g && b.g.maps || '',
+    listOf(b), STATUS[statusOf(b)], noteOf(b), b.owner, b.legal, b.siret, b.created, b.source === 'sirene' ? 'SIRENE' : 'OpenStreetMap', b.lat, b.lon,
     b.osm ? 'https://www.openstreetmap.org/' + b.osm : 'https://annuaire-entreprises.data.gouv.fr/etablissement/' + b.siret].map(cell).join(';'));
   const blob = new Blob(['﻿' + head.map(cell).join(';') + '\r\n' + rows.join('\r\n')], {type:'text/csv;charset=utf-8'});
   const a = document.createElement('a');
@@ -983,6 +1042,34 @@ $('csv').onclick = () => {
 
 $('trade').innerHTML = `<option value="none">${esc(TRADES[0].label)}</option><optgroup label="Ajouter le registre SIRENE, par métier">` + TRADES.slice(1).map(t => `<option value="${t.k}">${esc(t.label)}</option>`).join('') + '</optgroup>';
 $('trade').value = 'none';
+$('pickAll').onchange = e => { current.forEach(b => e.target.checked ? picked.add(b.id) : picked.delete(b.id)); render(false); };
+$('pickClear').onclick = () => { picked.clear(); render(false); };
+$('listPick').onchange = e => { if (e.target.value === '__new' && !newList()) e.target.value = lists[0] || '__new'; };
+$('fList').addEventListener('input', () => { picked.clear(); fillLists(); });
+$('pickAdd').onclick = () => {
+  let name = $('listPick').value;
+  if (!name || name === '__new') name = newList();
+  if (!name) return;
+  const items = pickedBiz();
+  items.forEach(b => track(b, {list: name}));
+  picked.clear(); fillLists(); render(false);
+  $('prog').classList.remove('err');
+  $('prog').textContent = `${items.length} entreprise${items.length > 1 ? 's ajoutées' : ' ajoutée'} à la liste « ${name} ». Retrouvez-la dans « Mes prospects ».`;
+};
+$('pickRemove').onclick = () => {
+  const n = picked.size;
+  if (!confirm(`Retirer ${n} entreprise${n > 1 ? 's' : ''} de vos prospects ? Leur statut et leur note seront effacés.`)) return;
+  picked.forEach(id => delete saved[id]);
+  persist(); updateMineCount(); picked.clear(); fillLists(); fillCats(); render(false);
+};
+$('listDel').onclick = () => {
+  const name = $('fList').value; if (!lists.includes(name)) return;
+  const members = Object.values(saved).filter(x => x.list === name);
+  if (!confirm(`Supprimer la liste « ${name} » ?\n\nSes ${members.length} entreprise(s) restent dans vos prospects si elles ont un statut ou une note ; les autres sont retirées.`)) return;
+  members.forEach(x => track(x.biz, {list: ''}));
+  lists = lists.filter(l => l !== name); saveLists();
+  $('fList').value = ''; fillLists(); fillCats(); render(false);
+};
 $('gBulk').onclick = enrichAll;
 $('gSet').onclick = openG;
 $('gSave').onclick = () => { const v = $('gkeyIn').value.trim(); try { v ? localStorage.setItem(GKEY, v) : localStorage.removeItem(GKEY); } catch {} $('gdlg').close(); $('prog').classList.remove('err'); $('prog').textContent = v ? 'Clé Google enregistrée dans ce navigateur.' : ''; };
