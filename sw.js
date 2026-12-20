@@ -1,6 +1,6 @@
 /* VitrineZéro — service worker : rend l'application installable et ouvrable hors ligne.
    Seule la coquille de l'application est mise en cache ; les données (carte, registre, Google) passent toujours par le réseau. */
-const CACHE = 'vitrinezero-v2';
+const CACHE = 'vitrinezero-v3';
 const SHELL = ['./', 'manifest.webmanifest', 'icons/icon-192.png', 'icons/icon-512.png',
   'https://unpkg.com/leaflet@1.9.4/dist/leaflet.css', 'https://unpkg.com/leaflet@1.9.4/dist/leaflet.js'];
 
