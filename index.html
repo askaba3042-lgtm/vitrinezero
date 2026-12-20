@@ -627,11 +627,19 @@ const updateMineCount = () => $('mineCount').textContent = Object.keys(saved).le
 let scan = [], view = 'scan', place = null, totals = {all:0}, shown = 150, selId = null;
 let map, layer, markers = {};
 
+let fitPts = null;
+function doFit(){
+  if (!map) return;
+  map.invalidateSize();
+  const sz = map.getSize();
+  if (fitPts && sz.x > 0 && sz.y > 0){ map.fitBounds(fitPts, {padding:[30,30], maxZoom:16}); fitPts = null; }
+}
 function initMap(){
   if (map) return;
   map = L.map('map', {preferCanvas:true, zoomControl:true}).setView([46.6, 2.4], 6);
   L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {maxZoom:19, attribution:'© <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>'}).addTo(map);
   layer = L.layerGroup().addTo(map);
+  if (window.ResizeObserver) new ResizeObserver(doFit).observe($('map'));
 }
 const colorOf = b => statusOf(b) !== 'todo' ? '#0f6b57' : b.site === 'site' ? '#9aa3b5' : b.site === 'social' ? '#2f6fc8' : b.site === 'unknown' ? '#7a5bd1' : '#e8833a';
 const SITE_LABEL = {none:'Aucun site détecté', social:'Réseaux sociaux seulement', unknown:'Registre SIRENE', site:'A déjà un site'};
@@ -903,7 +911,8 @@ function render(fit){
     m.on('click', () => select(b.id, true));
     m.addTo(layer); markers[b.id] = m; pts.push([b.lat, b.lon]);
   }
-  setTimeout(() => { map.invalidateSize(); if (fit && pts.length) map.fitBounds(pts, {padding:[30,30], maxZoom:16}); }, 30);
+  if (fit && pts.length) fitPts = pts;
+  setTimeout(doFit, 30);
 }
 
 function select(id, fromMap){
