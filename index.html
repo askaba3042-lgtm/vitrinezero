@@ -42,7 +42,7 @@ header.top{display:flex;align-items:center;justify-content:space-between;padding
 .hero p{margin:0 0 20px;color:var(--ink2);font-size:17px;max-width:680px}
 .search{display:flex;gap:10px;flex-wrap:wrap;background:var(--card);padding:10px;border-radius:18px;box-shadow:var(--shadow);border:1px solid var(--line);max-width:1040px}
 .search input[type=text]{flex:1 1 240px;border:0;outline:0;padding:12px 14px;font-size:17px;background:transparent;min-width:0}
-.search select{border:1px solid var(--line);border-radius:12px;padding:0 12px;background:#fff;height:48px;max-width:230px}
+.search select{border:1px solid var(--line);border-radius:12px;padding:0 12px;background:#fff;height:48px;max-width:290px}
 .btn{border:0;border-radius:12px;background:var(--brand);color:#fff;font-weight:700;padding:0 22px;height:48px;cursor:pointer;display:inline-flex;align-items:center;gap:8px}
 .btn:hover{background:var(--brand-d)}
 .btn:disabled{opacity:.6;cursor:wait}
@@ -150,7 +150,7 @@ footer p{margin:0 0 6px;max-width:900px}
 
   <section class="hero" id="hero">
     <h1>Trouvez les PME et artisans <span>sans site web</span> près de chez vous.</h1>
-    <p>Saisissez une ville et un métier : la carte affiche les commerces sans site internet référencé, complétés par les entreprises du registre officiel SIRENE. Qualifiez-les, suivez vos contacts, exportez la liste.</p>
+    <p>Saisissez une ville : la carte affiche les commerces et artisans sans site internet, chacun contrôlé par une recherche de nom de domaine. Vous pouvez y ajouter les entreprises d'un métier depuis le registre officiel SIRENE.</p>
     <form class="search" id="form">
       <input type="text" id="city" placeholder="Ville ou code postal — ex. Bondy, 93140, Lyon 7e…" autocomplete="off" required>
       <select id="zone" title="Zone de recherche">
@@ -159,7 +159,7 @@ footer p{margin:0 0 6px;max-width:900px}
         <option value="5000">Rayon 5 km</option>
         <option value="10000">Rayon 10 km</option>
       </select>
-      <select id="trade" title="Métier recherché dans le registre officiel SIRENE"></select>
+      <select id="trade" title="Sans registre : uniquement les commerces de la carte. Ou ajoutez les entreprises d'un métier depuis le registre officiel SIRENE."></select>
       <button class="btn" id="go" type="submit">Scanner</button>
     </form>
     <div class="chips" id="places"></div>
@@ -169,7 +169,7 @@ footer p{margin:0 0 6px;max-width:900px}
   <div class="status-line" id="prog" style="margin:0 0 12px;min-height:0"></div>
 
   <section class="how" id="how">
-    <div><span class="n">1</span><b>Scannez une ville</b><p>Commerces, restaurants, salons et garages de la carte, plus tous les artisans du métier choisi inscrits au registre SIRENE.</p></div>
+    <div><span class="n">1</span><b>Scannez une ville</b><p>Commerces, restaurants, salons, garages et artisans de la carte. En option, tous les professionnels d'un métier inscrits au registre SIRENE.</p></div>
     <div><span class="n">2</span><b>Repérez les absents du web</b><p>Chaque fiche indique « aucun site détecté », « réseaux sociaux seulement » et, pour chaque entreprise, si un nom de domaine existe à son nom.</p></div>
     <div><span class="n">3</span><b>Suivez votre prospection</b><p>Statut, note, vérification Google en un clic et export CSV pour votre tableur ou votre CRM.</p></div>
   </section>
@@ -202,6 +202,7 @@ footer p{margin:0 0 6px;max-width:900px}
           </select>
           <label class="ck"><input type="checkbox" id="fPhone"> Avec téléphone</label>
           <label class="ck" id="chainWrap"><input type="checkbox" id="fChain" checked> Sans les enseignes</label>
+          <label class="ck" title="Masque les entreprises pour lesquelles un nom de domaine à leur nom a été trouvé, ou un site confirmé par Google"><input type="checkbox" id="fStrict" checked> Masquer celles qui ont peut-être un site</label>
         </div>
         <div class="listhead"><span id="listCount"></span><span class="headbtns"><button class="btn ghost" id="gBulk" title="Téléphone, site réel et avis via Google Places">Enrichir via Google</button><button class="btn ghost" id="gSet" title="Clé Google Places">Clé Google</button><button class="btn ghost" id="csv">Exporter en CSV</button></span></div>
         <div class="list" id="list"></div>
@@ -314,7 +315,8 @@ function classify(t){
 
 const SOCIAL = /(facebook\.com|fb\.com|fb\.me|instagram\.com|tiktok\.com|linktr\.ee|twitter\.com|x\.com|linkedin\.com|youtube\.com|snapchat\.com|wa\.me|pagesjaunes\.fr|google\.[a-z.]+\/maps|g\.page|goo\.gl|business\.site|tripadvisor\.|thefork\.|lafourchette\.|ubereats\.|deliveroo\.|planity\.com|doctolib\.fr|treatwell\.)/i;
 function siteState(t){
-  const urls = ['website','contact:website','url','website:fr','brand:website','operator:website'].map(k => t[k]).filter(Boolean);
+  const urls = [];
+  for (const k in t){ if (/(^|:)(website|url|webshop)(:|$)/.test(k) && !/^(source|image|wikimedia|panoramax|mapillary|note)/.test(k) && /\./.test(t[k])) urls.push(String(t[k]).split(';')[0].trim()); }
   const real = urls.filter(u => !SOCIAL.test(u));
   if (real.length) return {state:'site'};
   const soc = urls[0] || t['contact:facebook'] || t['contact:instagram'] || t.facebook || t.instagram || t['contact:tiktok'] || '';
@@ -350,6 +352,7 @@ function toBiz(el, cityName){
 
 /* ---------- Registre SIRENE ---------- */
 const TRADES = [
+  {k:'none', label:'Sans registre — commerces de la carte'},
   {k:'btp', label:'Bâtiment — tous métiers', q:'section_activite_principale=F', group:'Artisans', codes:'41.10A 41.10B 41.10C 41.10D 41.20A 41.20B 42.11Z 42.12Z 42.13A 42.13B 42.21Z 42.22Z 42.91Z 42.99Z 43.11Z 43.12A 43.12B 43.13Z 43.21A 43.21B 43.22A 43.22B 43.29A 43.29B 43.31Z 43.32A 43.32B 43.32C 43.33Z 43.34Z 43.39Z 43.91A 43.91B 43.99A 43.99B 43.99C 43.99D 43.99E'.split(' ')},
   {k:'plomb', label:'Plombier / chauffagiste', q:'activite_principale=43.22A,43.22B', group:'Artisans'},
   {k:'elec', label:'Électricien', q:'activite_principale=43.21A', group:'Artisans'},
@@ -368,7 +371,6 @@ const TRADES = [
   {k:'taxi', label:'Taxi / VTC', q:'activite_principale=49.32Z', group:'Auto & mobilité'},
   {k:'transp', label:'Transport / déménagement', q:'activite_principale=49.41A,49.41B,49.42Z', group:'Bureaux & services'},
   {k:'photo', label:'Photographe', q:'activite_principale=74.20Z', group:'Bureaux & services'},
-  {k:'none', label:'Carte seule (sans registre)'}
 ];
 const NAF = {
   '43.22A':'Plombier', '43.22B':'Chauffagiste / clim', '43.21A':'Électricien', '43.99C':'Maçon', '41.20A':'Construction de maisons',
@@ -454,12 +456,22 @@ function sireneBiz(r, trade, cityName){
 
 /* ---------- Vérification des noms de domaine ---------- */
 const LEGAL = new Set(['sarl','sas','sasu','eurl','ei','eirl','sci','scp','snc','sa','ets','etablissements','societe','ste','entreprise','monsieur','madame']);
+const MAILS = /^(gmail|googlemail|orange|wanadoo|free|hotmail|yahoo|ymail|outlook|live|msn|sfr|neuf|cegetel|laposte|icloud|me|mac|bbox|aol|gmx|proton|protonmail|numericable|club-internet|aliceadsl|nordnet|skynet|bluewin|videotron|pm)\./;
+const slugWords = v => String(v || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/\(.*?\)/g, ' ')
+  .replace(/&/g, ' et ').replace(/[^a-z0-9]+/g, ' ').trim().split(' ').filter(Boolean);
 function domainCands(b){
-  const words = String(b.name).toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/\(.*?\)/g, ' ')
-    .replace(/&/g, ' et ').replace(/[^a-z0-9]+/g, ' ').trim().split(' ').filter(w => w && !LEGAL.has(w));
+  const out = [];
+  const m = /@([a-z0-9.-]+\.[a-z]{2,})\s*$/i.exec(b.email || '');
+  if (m && !MAILS.test(m[1].toLowerCase())) out.push(m[1].toLowerCase());
+  const words = slugWords(b.name).filter(w => !LEGAL.has(w));
   const joined = words.join(''), hy = words.join('-');
-  if (joined.length < 4 || joined.length > 40) return [];
-  return (joined === hy ? [joined] : [joined, hy]).flatMap(x => [x + '.fr', x + '.com']);
+  if (joined.length < 4 || joined.length > 40) return out;
+  const bases = joined === hy ? [joined] : [joined, hy];
+  bases.forEach(x => out.push(x + '.fr', x + '.com'));
+  const cw = slugWords(b.city).filter(w => !/^\d+$/.test(w) && !/^\d+e(r|me)?$/.test(w) && w !== 'arrondissement');
+  const cj = cw.join(''), ch = cw.join('-');
+  if (cj && cj.length < 25 && !joined.includes(cj)){ out.push(joined + cj + '.fr'); out.push(hy + '-' + ch + '.fr'); }
+  return [...new Set(out)];
 }
 async function domainExists(d){
   const ask = async (u, h) => { const r = await fetch(u, {...h, signal:AbortSignal.timeout(8000)}); if (!r.ok) throw 0; const j = await r.json(); return j.Status === 0 && (j.Answer || []).some(a => a.type === 1 || a.type === 5 || a.type === 28); };
@@ -477,7 +489,7 @@ async function checkDomains(list){
   const prog = () => $('prog').innerHTML = done < todo.length && tok === domToken
     ? `<span class="spin"></span>Recherche d'un site au nom de chaque entreprise… ${Math.round(done / todo.length * 100)} %` : '';
   prog();
-  await Promise.all(Array.from({length: 8}, async () => {
+  await Promise.all(Array.from({length: 12}, async () => {
     while (i < todo.length && tok === domToken){
       const b = todo[i++]; let found = '';
       for (const d of domainCands(b)){ const ok = await domainExists(d); if (ok === null){ found = null; break; } if (ok){ found = d; break; } }
@@ -491,7 +503,9 @@ async function checkDomains(list){
   }));
   if (tok !== domToken) return;
   persist(); prog();
-  if ($('fSite').value === 'dom' || $('fSite').value === 'nodom') render(false); else renderStats();
+  const rank = b => (b.source === 'sirene' ? 2 : 0) + (b.dom ? 1 : 0);
+  scan.sort((a, b) => rank(a) - rank(b));
+  if (!$('results').classList.contains('hidden')) render(false);
 }
 
 /* ---------- Google Places ---------- */
@@ -641,26 +655,37 @@ async function geocode(q){
   return ok.filter(p => { const k = placeLabel(p); if (seen.has(k)) return false; seen.add(k); return true; });
 }
 
-const OVERPASS = ['https://overpass-api.de/api/interpreter','https://overpass.private.coffee/api/interpreter','https://overpass.kumi.systems/api/interpreter'];
+const OVERPASS = ['https://overpass.openstreetmap.fr/api/interpreter','https://overpass-api.de/api/interpreter','https://maps.mail.ru/osm/tools/overpass/api/interpreter','https://overpass.private.coffee/api/interpreter'];
 async function overpass(query, alive){
-  const plan = [[0,0],[1,0],[2,0],[0,4000],[0,8000],[0,12000],[1,0],[0,15000]];
   let last;
-  for (const [k, wait] of plan){
-    if (wait) await sleep(wait);
+  for (let round = 0; round < 3; round++){
     if (!alive()) throw new Error('annulé');
+    const ctls = [];
+    const once = async (url, delay) => {
+      if (delay) await sleep(delay);
+      const ctl = new AbortController(); ctls.push(ctl);
+      const timer = setTimeout(() => ctl.abort(), 75000);
+      try {
+        const r = await fetch(url, {method:'POST', body:'data=' + encodeURIComponent(query), headers:{'Content-Type':'application/x-www-form-urlencoded'}, signal:ctl.signal});
+        if (!r.ok) throw new Error('HTTP ' + r.status);
+        const j = await r.json();
+        if (!j || !Array.isArray(j.elements) || (j.remark && /timed out|out of memory|error/i.test(j.remark))) throw new Error('réponse incomplète');
+        if (!j.elements.length) await sleep(6000);   // une réponse vide laisse leur chance aux autres serveurs
+        return j;
+      } finally { clearTimeout(timer); }
+    };
     try {
-      const r = await fetch(OVERPASS[k], {method:'POST', body:'data=' + encodeURIComponent(query), headers:{'Content-Type':'application/x-www-form-urlencoded'}, signal:AbortSignal.timeout(75000)});
-      if (!r.ok) throw new Error('HTTP ' + r.status);
-      const j = await r.json();
-      if (!j || !Array.isArray(j.elements) || (j.remark && /timed out|out of memory|error/i.test(j.remark))) throw new Error('réponse incomplète');
+      const j = await Promise.any(OVERPASS.map((u, i) => once(u, i * 2500)));
+      ctls.forEach(c => c.abort());
       return j;
-    } catch(e){ last = e; }
+    } catch(e){ last = (e.errors && e.errors[0]) || e; ctls.forEach(c => c.abort()); await sleep(3000 * (round + 1)); }
   }
   throw new Error('carte OpenStreetMap indisponible (' + ((last && last.message) || 'erreur') + ')');
 }
 
 /* Mémoire locale de la carte : évite de dépendre du serveur à chaque scan */
-const OSMC = 'vitrinezero.osm.v1';
+const OSMC = 'vitrinezero.osm.v2';
+try { localStorage.removeItem('vitrinezero.osm.v1'); } catch {}
 function osmCache(key, val){
   let c = {}; try { c = JSON.parse(localStorage.getItem(OSMC) || '{}'); } catch {}
   if (val === undefined) return c[key];
@@ -718,7 +743,7 @@ async function runScan(p){
   const status = () => {
     if (!alive()) return;
     const busy = st.osm === 'wait' || st.reg === 'wait', notes = [];
-    if (st.osm === 'wait') notes.push('lecture de la carte OpenStreetMap en cours, le serveur peut être lent');
+    if (st.osm === 'wait') notes.push('lecture de la carte OpenStreetMap en cours');
     if (st.osm === 'fail') notes.push('carte OpenStreetMap indisponible pour l\'instant : relancez le scan plus tard pour l\'ajouter');
     if (st.osm === 'cache') notes.push('carte en mémoire du ' + st.osmDate);
     if (st.reg === 'wait') notes.push('lecture du registre SIRENE' + (st.regN ? ' : ' + st.regN.toLocaleString('fr-FR') + ' entreprises' : ''));
@@ -794,10 +819,11 @@ function source(){ return view === 'mine' ? Object.values(saved).map(s => s.biz)
 function filtered(){
   const q = $('q').value.trim().toLowerCase(), cat = $('fCat').value, site = $('fSite').value, st = $('fStatus').value;
   const ph = $('fPhone').checked, noChain = view === 'scan' && $('fChain').checked;
+  const strict = view === 'scan' && $('fStrict').checked && site !== 'dom' && site !== 'site';
   return source().filter(b =>
     (!q || (b.name + ' ' + b.address + ' ' + b.label + ' ' + (b.owner || '') + ' ' + (b.legal || '')).toLowerCase().includes(q)) &&
     (!cat || b.group === cat) && (!site || (site === 'nodom' ? b.dom === '' : site === 'dom' ? !!b.dom : site === 'unknown' ? b.source === 'sirene' : site === 'gnone' ? !!(b.g && b.g.found && !b.g.site) : site === 'gmiss' ? !!(b.g && !b.g.found) : b.site === site)) && (!st || statusOf(b) === st) &&
-    (!ph || b.phone) && (!noChain || !b.chain));
+    (!ph || b.phone) && (!noChain || !b.chain) && (!strict || (!b.dom && b.site !== 'site')));
 }
 
 function fillCats(){
@@ -816,9 +842,9 @@ function renderStats(){
       <div class="stat"><b>${c('interesse')}</b><span>intéressés</span></div>
       <div class="stat"><b>${c('signe')}</b><span>signés</span></div>`;
   } else {
-    const ind = src.filter(b => !b.chain && b.site !== 'site'), osm = ind.filter(b => b.source !== 'sirene');
-    $('stats').innerHTML = `<div class="stat hl"><b>${osm.length}</b><span>sans site détecté sur la carte</span></div>
-      <div class="stat"><b>${ind.length - osm.length}</b><span>entreprises du registre SIRENE</span></div>
+    const ind = src.filter(b => !b.chain && b.site !== 'site'), osm = ind.filter(b => b.source !== 'sirene' && !b.dom);
+    $('stats').innerHTML = `<div class="stat hl"><b>${osm.length}</b><span>commerces sans site web</span></div>
+      <div class="stat"><b>${ind.filter(b => b.source === 'sirene').length}</b><span>entreprises du registre SIRENE</span></div>
       <div class="stat"><b>${ind.filter(b => b.dom === '').length}</b><span>sans nom de domaine à leur nom</span></div>
       <div class="stat"><b>${ind.filter(b => b.phone).length}</b><span>avec téléphone connu</span></div>`;
   }
@@ -905,7 +931,7 @@ function setView(v, fit){
 
 $('tabScan').onclick = () => setView('scan', true);
 $('tabMine').onclick = () => setView('mine', true);
-['q','fCat','fSite','fStatus','fPhone','fChain'].forEach(id => $(id).addEventListener('input', () => { shown = 150; render(false); }));
+['q','fCat','fSite','fStatus','fPhone','fChain','fStrict'].forEach(id => $(id).addEventListener('input', () => { shown = 150; render(false); }));
 
 $('list').addEventListener('click', e => {
   if (e.target.id === 'more'){ shown += 150; render(false); return; }
@@ -946,8 +972,8 @@ $('csv').onclick = () => {
   setTimeout(() => URL.revokeObjectURL(a.href), 2000);
 };
 
-$('trade').innerHTML = TRADES.map(t => `<option value="${t.k}">${esc(t.label)}</option>`).join('');
-$('trade').value = 'plomb';
+$('trade').innerHTML = `<option value="none">${esc(TRADES[0].label)}</option><optgroup label="Ajouter le registre SIRENE, par métier">` + TRADES.slice(1).map(t => `<option value="${t.k}">${esc(t.label)}</option>`).join('') + '</optgroup>';
+$('trade').value = 'none';
 $('gBulk').onclick = enrichAll;
 $('gSet').onclick = openG;
 $('gSave').onclick = () => { const v = $('gkeyIn').value.trim(); try { v ? localStorage.setItem(GKEY, v) : localStorage.removeItem(GKEY); } catch {} $('gdlg').close(); $('prog').classList.remove('err'); $('prog').textContent = v ? 'Clé Google enregistrée dans ce navigateur.' : ''; };
