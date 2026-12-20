@@ -30,7 +30,7 @@
   --sans:Inter,-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;
 }
 *{box-sizing:border-box}
-html,body{margin:0;height:100%}
+html,body{margin:0;height:100%;overflow:hidden;max-width:100%}
 body{font:15px/1.55 var(--sans);color:var(--ink);background:var(--bg);overflow:hidden;-webkit-font-smoothing:antialiased}
 button,input,select,textarea{font:inherit;color:inherit}
 button,select,summary,input[type=checkbox],label.ck{cursor:pointer}
@@ -84,7 +84,7 @@ header.top>*{pointer-events:auto}
 .btn.ghost:hover{border-color:var(--gold);color:var(--gold2);filter:none}
 
 /* Panneau flottant */
-.dock{position:fixed;z-index:20;left:50%;top:50%;transform:translate(-50%,-50%);width:min(820px,calc(100vw - 32px));max-height:calc(100dvh - 96px);overflow-y:auto;overscroll-behavior:contain;padding:8px;border-radius:24px;border:1px solid transparent;
+.dock{position:fixed;z-index:20;left:50%;top:50%;transform:translate(-50%,-50%);width:min(820px,calc(100vw - 32px));max-height:calc(100dvh - 96px);overflow-y:auto;overflow-x:hidden;overscroll-behavior:contain;padding:8px;border-radius:24px;border:1px solid transparent;
   transition:left .85s var(--ease),top .85s var(--ease),transform .85s var(--ease),width .85s var(--ease),background-color .6s,border-color .6s,box-shadow .6s}
 body[data-state=results] .dock{left:20px;top:78px;transform:none;width:min(480px,calc(100vw - 40px));height:calc(100dvh - 98px);max-height:none;padding:16px;background:var(--panel);border-color:var(--line);box-shadow:0 30px 90px rgba(0,0,0,.6);backdrop-filter:blur(24px) saturate(140%);-webkit-backdrop-filter:blur(24px) saturate(140%)}
 
@@ -104,7 +104,7 @@ body[data-state=results] .search select{flex:1 1 150px;max-width:none}
 body[data-state=results] .search .btn{flex:1 1 100%}
 .chips{display:flex;gap:6px;flex-wrap:wrap;margin-top:10px;justify-content:center}
 body[data-state=results] .chips{justify-content:flex-start}
-.chip{border:1px solid var(--line2);background:rgba(16,19,26,.7);border-radius:999px;padding:6px 12px;font-size:12.5px;color:var(--ink2)}
+.chip{max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;border:1px solid var(--line2);background:rgba(16,19,26,.7);border-radius:999px;padding:6px 12px;font-size:12.5px;color:var(--ink2)}
 .chip:hover,.chip.on{border-color:var(--gold);color:var(--gold2)}
 .status-line{margin-top:12px;min-height:20px;color:var(--ink2);font-size:13.5px;text-align:center}
 body[data-state=results] .status-line{text-align:left}
@@ -785,16 +785,27 @@ function pad(){
   return {paddingTopLeft:[20 + Math.min(480, W - 40) + 40, 96], paddingBottomRight:[70, 56]};
 }
 function flyBounds(bounds, dur){ pending = {bounds, dur}; doFit(); }
+let flying = false, touched = false;
 function doFit(){
   if (!map) return;
-  map.invalidateSize();
+  if (!flying) map.invalidateSize();
   const sz = map.getSize();
   if (!pending || !sz.x || !sz.y) return;
   const {bounds, dur} = pending; pending = null;
   const o = Object.assign({maxZoom: 16}, pad());
   if (reduce || !dur){ map.fitBounds(bounds, Object.assign({animate: false}, o)); flight = Promise.resolve(); return; }
-  flight = new Promise(res => { map.once('moveend', res); setTimeout(res, dur * 1000 + 700); });
+  flying = true; touched = false;
+  const done = new Promise(res => { map.once('moveend', res); setTimeout(res, dur * 1000 + 700); });
   map.flyToBounds(bounds, Object.assign({duration: dur, easeLinearity: .16}, o));
+  // si le vol a été interrompu (onglet masqué, redimensionnement), on termine le cadrage en douceur
+  flight = done.then(() => {
+    flying = false; map.invalidateSize();
+    const want = map.getBoundsZoom(bounds, false, L.point(o.paddingTopLeft).add(o.paddingBottomRight));
+    if (!touched && !pending && Math.abs(map.getZoom() - Math.min(want, o.maxZoom)) > .75){
+      map.flyToBounds(bounds, Object.assign({duration: 1.1}, o));
+      return new Promise(res => setTimeout(res, 1200));
+    }
+  });
 }
 function flyToPlace(p, zone){
   const lat = +p.lat, lon = +p.lon, bb = p.boundingbox;
@@ -822,6 +833,7 @@ function initMap(){
     attribution:'© <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>'}).addTo(map);
   L.control.zoom({position:'bottomright', zoomInTitle:'Zoomer', zoomOutTitle:'Dézoomer'}).addTo(map);
   window.__vzMap = map;
+  ['mousedown','touchstart','wheel'].forEach(ev => map.getContainer().addEventListener(ev, () => { touched = true; }, {passive:true}));
   halo = L.layerGroup().addTo(map);
   layer = L.layerGroup().addTo(map);
   if (window.ResizeObserver) new ResizeObserver(doFit).observe($('map'));
